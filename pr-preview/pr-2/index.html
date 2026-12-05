@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Parity</title>
+<meta name="description" content="A small puzzle in black and white.">
+<meta name="theme-color" content="#ececea">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23c9c9c4'/%3E%3Ccircle cx='5.6' cy='8' r='3.9' fill='%23161616'/%3E%3Ccircle cx='10.4' cy='8' r='3.9' fill='%23fafaf7' stroke='%23161616' stroke-width='.7'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" media="print" onload="this.media='all'"
+      href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700;900&amp;display=swap&amp;text=%E5%A5%87%E5%81%B6Parity0123456789bcdefg">
+<style>
+  :root {
+    --page: #ececea;
+    --board: #c9c9c4;
+    --hole: #acaca6;
+    --ink: #161616;
+    --muted: #595b57;
+    --accent: #d7381e;
+    --serif: "Noto Serif SC", "Songti SC", "STSong", "Source Han Serif SC", "Noto Serif CJK SC", "SimSun", serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", Roboto, sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100vh; background: var(--page); color: var(--ink); font-family: var(--sans); line-height: 1.6; }
+  button { font: inherit; color: inherit; }
+
+  .page {
+    --chrome: 246px;   /* height of everything on the first screen except the board */
+    max-width: 600px;
+    margin: 0 auto;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  @media (max-width: 400px) {
+    .page { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  }
+
+  /* masthead */
+  .masthead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; }
+  h1 { margin: 0; font-family: var(--serif); font-weight: 900; font-size: clamp(40px, 12vw, 80px); line-height: 1; letter-spacing: -.01em; }
+  html[lang^="zh"] h1 { font-size: clamp(44px, 13vw, 88px); letter-spacing: .04em; }
+  .sub { grid-column: 1 / -1; margin: 6px 0 0; color: var(--muted); font-size: 15px; line-height: 1.4; }
+  .lang { flex: none; min-height: 44px; min-width: 52px; padding: 0 12px; background: none; border: 1.5px solid var(--ink); border-radius: 4px; font-size: 14px; font-weight: 600; cursor: pointer; }
+
+  /* board + coordinates */
+  .arena {
+    margin: 14px auto 0;
+    display: grid; grid-template-columns: 16px minmax(0, 1fr); grid-template-rows: 18px auto;
+    max-width: calc(100vh - var(--chrome) + 16px);
+    max-width: calc(100svh - var(--chrome) + 16px);
+    min-width: min(100%, 276px);
+  }
+  .coords { display: grid; font-family: var(--serif); font-weight: 700; font-size: 12px; line-height: 1; color: var(--muted); }
+  .coords span { display: flex; align-items: center; justify-content: center; }
+  .coords-top { grid-column: 2; grid-template-columns: repeat(7, 1fr); }
+  .coords-left { grid-row: 2; grid-template-rows: repeat(7, 1fr); }
+
+  .board {
+    grid-column: 2; grid-row: 2;
+    position: relative; aspect-ratio: 1 / 1;
+    container-type: inline-size;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  }
+  .cells, .hud-layer { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(7, 1fr); }
+  .cell { position: relative; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--board); cursor: pointer; touch-action: none; touch-action: pinch-zoom; }
+  .hole { position: absolute; inset: 25%; border-radius: 50%; background: var(--hole); box-shadow: inset 0 2px 3px rgba(0, 0, 0, .35), 0 1px 0 rgba(255, 255, 255, .45); }
+  .cell.goal::before { content: ""; position: absolute; inset: 11%; border-radius: 50%; border: 1.5px solid var(--accent); }
+  .mark { position: absolute; inset: 30%; border-radius: 50%; border: 3px solid var(--accent); background: rgba(215, 56, 30, .18); opacity: 0; transform: scale(.5); transition: opacity .15s ease, transform .15s ease; }
+  .cell.target .mark { opacity: 1; transform: none; }
+  .cell.target.over .mark { background: var(--accent); transform: scale(1.15); }
+  .cell:focus { outline: none; }
+  .cell:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; z-index: 1; }
+  .frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+
+  /* stones: colour is fixed by the parity of the starting hole */
+  .stones { position: absolute; inset: 0; pointer-events: none; }
+  .stone { position: absolute; width: 10%; height: 10%; transform: translate(-50%, -50%); }
+  .stone[hidden] { display: none; }
+  .stone i { display: block; width: 100%; height: 100%; border-radius: 50%; transition: transform .14s ease, box-shadow .14s ease; }
+  .stone.b i {
+    background: radial-gradient(circle at 34% 28%, #8a8a8a 0, #3a3a3a 16%, #171717 48%, #050505 100%);
+    box-shadow: 0 1px 1.5px rgba(0, 0, 0, .5), 0 3px 6px rgba(0, 0, 0, .25);
+  }
+  .stone.w i {
+    background: radial-gradient(circle at 34% 28%, #ffffff 0, #fbfbf8 30%, #e6e6e1 72%, #cbcbc5 100%);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14), 0 1px 1.5px rgba(0, 0, 0, .4), 0 3px 6px rgba(0, 0, 0, .2);
+  }
+  .stone.sel { z-index: 2; }
+  .stone.sel i { transform: scale(1.12); box-shadow: 0 0 0 3px var(--accent), 0 8px 14px rgba(0, 0, 0, .3); }
+  .stone.drag { z-index: 3; }
+  .stone.drag i { transform: scale(1.22); box-shadow: 0 0 0 3px var(--accent), 0 14px 22px rgba(0, 0, 0, .35); }
+
+  /* counters in the four empty corners */
+  .hud-layer { pointer-events: none; }
+  .hud { display: flex; flex-direction: column; padding: 5px; padding: 1.4cqw; font-size: 11px; font-size: max(11px, 3.2cqw); line-height: 1.3; }
+  .hud .k { color: var(--muted); }
+  .hud .num { font-family: var(--serif); font-weight: 700; font-size: 34px; font-size: 10cqw; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .hud.tl { grid-area: 1 / 1 / 3 / 3; align-items: flex-start; }
+  .hud.tr { grid-area: 1 / 6 / 3 / 8; align-items: flex-end; text-align: right; }
+  .hud.bl { grid-area: 6 / 1 / 8 / 3; align-items: flex-start; justify-content: flex-end; }
+  .hud.br { grid-area: 6 / 6 / 8 / 8; align-items: flex-end; justify-content: flex-end; text-align: right; }
+  .ledger { display: grid; grid-template-columns: repeat(4, 9px); grid-template-columns: repeat(4, 3cqw); gap: 3px; gap: 1.1cqw; margin-bottom: 5px; margin-bottom: 1.6cqw; }
+  .ledger i { width: 9px; height: 9px; width: 3cqw; height: 3cqw; border-radius: 50%; transition: background-color .25s ease, box-shadow .25s ease, transform .25s ease, opacity .25s ease; }
+  .ledger.b i { background: var(--ink); }
+  .ledger.w i { background: #fafaf7; box-shadow: inset 0 0 0 1.5px var(--ink); }
+  .ledger i.off { background: transparent; box-shadow: inset 0 0 0 1px rgba(22, 22, 22, .35); transform: scale(.55); opacity: .7; }
+  .tally { display: flex; align-items: center; gap: .4em; white-space: nowrap; }
+  .dot { width: .95em; height: .95em; flex: none; border-radius: 50%; }
+  .dot.b { background: var(--ink); }
+  .dot.w { background: #fafaf7; box-shadow: inset 0 0 0 1.5px var(--ink); }
+  .tally b { font-family: var(--serif); font-weight: 700; font-size: 1.35em; font-variant-numeric: tabular-nums; transition: color .2s ease; }
+  .hud.hit .tally b { color: var(--accent); }
+
+  /* status, controls, notes */
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .status { margin: 10px 0 0; min-height: 3em; font-size: 16px; line-height: 1.5; }
+  .btn { min-width: 96px; min-height: 44px; padding: 10px 18px; background: transparent; border: 1.5px solid var(--ink); border-radius: 4px; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .btn, .lang { touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  .btn:disabled { opacity: .35; cursor: default; }
+  .btn:active:not(:disabled), .lang:active { background: var(--ink); color: var(--page); }
+  @media (hover: hover) and (pointer: fine) {
+    .btn:hover:not(:disabled), .lang:hover { background: var(--ink); color: var(--page); }
+  }
+  .btn.armed, .btn.armed:hover, .btn.armed:active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:focus-visible, .lang:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .notes { margin-top: 28px; max-width: 36em; font-size: 14.5px; line-height: 1.6; color: #2a2b29; }
+  html[lang^="zh"] .notes { line-height: 1.75; }
+  .notes p { margin: 0 0 12px; }
+  .notes b { margin-right: .6em; }
+  .foot { margin-top: 24px; font-size: 13px; }
+  .foot a { color: var(--ink); }
+  noscript p { margin: 24px 16px; }
+
+  @media (min-width: 920px) {
+    .page {
+      --chrome: 250px;
+      max-width: 1060px;
+      display: grid;
+      grid-template-columns: minmax(0, 600px) minmax(280px, 1fr);
+      grid-template-areas: "head head" "arena controls" "arena status" "arena notes" "arena foot";
+      grid-template-rows: auto auto auto auto 1fr;
+      column-gap: 56px;
+      padding-top: 48px;
+    }
+    .masthead { grid-area: head; }
+    .arena { grid-area: arena; margin-top: 22px; width: 100%; }
+    .controls { grid-area: controls; margin-top: 40px; }
+    .status { grid-area: status; }
+    .notes { grid-area: notes; }
+    .foot { grid-area: foot; }
+  }
+  /* phones held sideways: board on the left sized to the screen height, everything else beside it */
+  @media (orientation: landscape) and (max-height: 560px) {
+    .page {
+      max-width: none;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas: "arena head" "arena controls" "arena status" "arena notes" "arena foot";
+      grid-template-rows: auto auto auto auto 1fr;
+      column-gap: 28px;
+      align-items: start;
+      padding-top: max(10px, env(safe-area-inset-top));
+      padding-bottom: max(10px, env(safe-area-inset-bottom));
+    }
+    .masthead { grid-area: head; }
+    .arena { grid-area: arena; margin: 0; min-width: 0; max-width: none; width: calc(100vh - 40px); width: calc(100svh - 40px); }
+    .controls { grid-area: controls; margin-top: 12px; }
+    .status { grid-area: status; }
+    .notes { grid-area: notes; margin-top: 14px; }
+    .foot { grid-area: foot; }
+    h1, html[lang^="zh"] h1 { font-size: 34px; }
+    .sub { font-size: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0s !important; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="masthead">
+    <h1 id="title">Parity</h1>
+    <button class="lang" id="lang" type="button" lang="zh-CN">中文</button>
+    <p class="sub" id="subtitle">Black takes white. White takes black.</p>
+  </header>
+
+  <section class="arena">
+    <div class="coords coords-top" id="coordsTop" aria-hidden="true"></div>
+    <div class="coords coords-left" id="coordsLeft" aria-hidden="true"></div>
+    <div class="board" id="board" role="group" aria-label="Board">
+      <div class="cells" id="cells"></div>
+      <svg class="frame" viewBox="0 0 7 7" preserveAspectRatio="none" aria-hidden="true">
+        <polygon points="2,0 5,0 5,2 7,2 7,5 5,5 5,7 2,7 2,5 0,5 0,2 2,2" fill="none" stroke="#161616" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <div class="stones" id="stones" aria-hidden="true"></div>
+      <div class="hud-layer">
+        <div class="hud tl"><span class="k" id="lblLeft">Stones left</span><span class="num" id="numLeft">32</span></div>
+        <div class="hud tr"><span class="k" id="lblMoves">Moves</span><span class="num" id="numMoves">0</span><span class="k" id="numJumps">0 jumps</span></div>
+        <div class="hud bl" id="hudB"><div class="ledger b" id="ledB" aria-hidden="true"></div><div class="tally"><span class="dot b"></span><span id="lblB">Black</span><b id="numB">16</b></div></div>
+        <div class="hud br" id="hudW"><div class="ledger w" id="ledW" aria-hidden="true"></div><div class="tally"><span class="dot w"></span><span id="lblW">White</span><b id="numW">16</b></div></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="controls">
+    <button class="btn" id="undo" type="button">Undo</button>
+    <button class="btn" id="restart" type="button">Restart</button>
+  </div>
+
+  <p class="status" id="status" aria-live="polite"></p>
+
+  <section class="notes" id="notes"></section>
+
+  <footer class="foot" id="foot" hidden><a id="source" href="#">Source on GitHub</a></footer>
+</main>
+<noscript><p>This game needs JavaScript. 需要开启 JavaScript。</p></noscript>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------- board geometry ---------- */
+  const N = 7;
+  const inBoard = (r, c) => r >= 0 && r < N && c >= 0 && c < N && ((r >= 2 && r <= 4) || (c >= 2 && c <= 4));
+  const CELLS = [];
+  const AT = new Map();
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      if (inBoard(r, c)) { AT.set(r * N + c, CELLS.length); CELLS.push({ r, c }); }
+    }
+  }
+  const CENTER = AT.get(3 * N + 3);
+  const NAME = CELLS.map(({ r, c }) => 'abcdefg'[c] + (r + 1));
+  const PARITY = CELLS.map(({ r, c }) => ((r + c) % 2 === 0 ? 'b' : 'w'));   // a stone keeps its hole's parity forever
+  const JUMPS = [];                                                           // {a: from, m: jumped over, b: to}
+  const FROM = CELLS.map(() => []);
+  CELLS.forEach(({ r, c }, a) => {
+    for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      if (inBoard(r + dr, c + dc) && inBoard(r + 2 * dr, c + 2 * dc)) {
+        FROM[a].push(JUMPS.length);
+        JUMPS.push({ a, m: AT.get((r + dr) * N + c + dc), b: AT.get((r + 2 * dr) * N + c + 2 * dc) });
+      }
+    }
+  });
+
+  /* ---------- text ---------- */
+  const EN_C = { b: 'black', w: 'white' };
+  const ZH_C = { b: '黑', w: '白' };
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const STRINGS = {
+    en: {
+      htmlLang: 'en', docTitle: 'Parity',
+      title: 'Parity', subtitle: 'Black takes white. White takes black.',
+      langBtn: '中文', langBtnLang: 'zh-CN', langBtnLabel: '切换到中文',
+      board: 'Board',
+      left: 'Stones left', moves: 'Moves',
+      jumps: n => (n === 1 ? '1 jump' : `${n} jumps`),
+      black: 'Black', white: 'White',
+      undo: 'Undo', restart: 'Restart', confirmRestart: 'Tap again to restart',
+      source: 'Source on GitHub',
+      cell: (n, s) => `${n}, ` + { b: 'black stone', w: 'white stone', empty: 'empty', sel: 'selected', target: 'you can land here' }[s],
+      msg: {
+        start: 'Tap a stone, then tap a ringed hole to land. You can also drag.',
+        picked: (c, k) => `${c} selected: ${k} ${k === 1 ? 'place' : 'places'} to land.`,
+        blocked: c => `${c} can't jump right now. Try another stone.`,
+        jumped: (f, t, o, cf, co, more) => `${cap(EN_C[cf])} ${f}→${t} took the ${EN_C[co]} stone on ${o}.` + (more ? ' It can keep going; a chain of jumps counts as one move.' : ''),
+        undone: (f, t) => `Undid ${f}→${t}.`,
+        restarted: 'New game.',
+        winCenter: m => `Perfect: one stone left, right in the center, in ${m} ${m === 1 ? 'move' : 'moves'}. Can you do it in fewer?`,
+        winOther: c => `One stone left, on ${c}. Harder: finish in the center, d4.`,
+        stuck: n => `No jumps left, ${n} stones remain. Undo a few moves and try again.`,
+      },
+      notes: [
+        ['How to play', 'Jump a stone over a neighboring stone, across or down but never diagonally, into the empty hole just beyond it. The stone you jump over is removed. Finish with one stone left; finishing in the center is the hard version.'],
+        ['Black and white', 'Every jump moves a stone two holes, so a black stone can only take white stones and a white stone can only take black ones. The lower corners count what is left of each color; both start at 16. To finish in the center, the last stone has to be black, so every white stone must go.'],
+      ],
+    },
+    zh: {
+      htmlLang: 'zh-CN', docTitle: '奇偶',
+      title: '奇偶', subtitle: '黑吃白，白吃黑。',
+      langBtn: 'EN', langBtnLang: 'en', langBtnLabel: 'Switch to English',
+      board: '棋盘',
+      left: '剩余', moves: '步数',
+      jumps: n => `跳 ${n} 次`,
+      black: '黑子', white: '白子',
+      undo: '撤销', restart: '重来', confirmRestart: '再点一次重来',
+      source: '源码在 GitHub',
+      cell: (n, s) => n + '，' + { b: '黑子', w: '白子', empty: '空', sel: '已选中', target: '可以落在这里' }[s],
+      msg: {
+        start: '点一颗子，再点亮圈的空位；也可以直接拖。',
+        picked: (c, k) => `选中 ${c}，有 ${k} 个落点。`,
+        blocked: c => `${c} 现在跳不了，换一颗试试。`,
+        jumped: (f, t, o, cf, co, more) => `${ZH_C[cf]}子 ${f}→${t}，吃掉 ${o} 的${ZH_C[co]}子。` + (more ? '它还能接着跳，连跳算同一步。' : ''),
+        undone: (f, t) => `撤销了 ${f}→${t}。`,
+        restarted: '重新开始。',
+        winCenter: m => `完美：只剩 1 颗，而且在正中心，共 ${m} 步。还能更少吗？`,
+        winOther: c => `只剩 1 颗，在 ${c}。再难一点：让最后一颗停在正中心 d4。`,
+        stuck: n => `没有能跳的了，还剩 ${n} 颗。撤销几步再试试。`,
+      },
+      notes: [
+        ['玩法', '一颗子横着或竖着跳过紧挨着的一颗子，落进它后面的空位，被跳过的那颗拿走，不能斜着跳。最后只剩 1 颗就算赢，停在正中心最难。'],
+        ['黑与白', '每一跳都走两格，所以黑子只能吃白子，白子只能吃黑子。棋盘下方两个角分别记着黑子、白子还剩几颗，开局各 16 颗。想在正中心收尾，最后那颗一定是黑子，所以白子必须全部吃光。'],
+      ],
+    },
+  };
+
+  /* ---------- small helpers ---------- */
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } },
+  };
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const BASE = 'translate(-50%, -50%)';
+  const SAVE_KEY = 'parity:game';
+  const LANG_KEY = 'parity:lang';
+
+  let lang = store.get(LANG_KEY) === 'zh' ? 'zh' : 'en';   // English unless the visitor picked Chinese
+  const S = () => STRINGS[lang];
+
+  /* ---------- state ---------- */
+  const board = new Array(CELLS.length).fill(-1);   // hole -> stone id, or -1 when empty
+  let history = [];                                   // [{j, stone, victim}]
+  let selected = -1;
+  let status = ['start'];
+  let armed = false;
+  let armTimer = 0;
+  let focusIdx = CENTER;
+
+  /* ---------- DOM ---------- */
+  const boardEl = $('board');
+  const cellsEl = $('cells');
+  const statusEl = $('status');
+  const undoBtn = $('undo');
+  const restartBtn = $('restart');
+  const langBtn = $('lang');
+
+  const cellEls = CELLS.map(({ r, c }, i) => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'cell' + (i === CENTER ? ' goal' : '');
+    el.style.gridRow = String(r + 1);
+    el.style.gridColumn = String(c + 1);
+    el.dataset.i = String(i);
+    el.tabIndex = i === focusIdx ? 0 : -1;
+    el.innerHTML = '<span class="hole"></span><span class="mark"></span>';
+    cellsEl.appendChild(el);
+    return el;
+  });
+  const stoneEls = Array.from({ length: CELLS.length - 1 }, () => {
+    const el = document.createElement('div');
+    el.className = 'stone';
+    el.appendChild(document.createElement('i'));
+    $('stones').appendChild(el);
+    return el;
+  });
+  const ledger = host => Array.from({ length: 16 }, () => host.appendChild(document.createElement('i')));
+  const ledB = ledger($('ledB'));
+  const ledW = ledger($('ledW'));
+  for (const ch of 'abcdefg') { const s = document.createElement('span'); s.textContent = ch; $('coordsTop').appendChild(s); }
+  for (let k = 1; k <= N; k++) { const s = document.createElement('span'); s.textContent = String(k); $('coordsLeft').appendChild(s); }
+
+  // link to the source only when served from <user>.github.io/<repo>/
+  const gh = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
+  const repo = location.pathname.split('/').filter(Boolean)[0];
+  if (gh && repo && !/\.html?$/i.test(repo)) {
+    $('source').href = `https://github.com/${gh[1]}/${repo}`;
+    $('foot').hidden = false;
+  }
+
+  /* ---------- rules ---------- */
+  const isLegal = j => { const { a, m, b } = JUMPS[j]; return board[a] >= 0 && board[m] >= 0 && board[b] < 0; };
+  const legalFrom = i => (board[i] >= 0 ? FROM[i].filter(isLegal) : []);
+  const jumpBetween = (a, b) => { for (const j of legalFrom(a)) if (JUMPS[j].b === b) return j; return -1; };
+  const anyLegal = () => JUMPS.some((_, j) => isLegal(j));
+  const stoneCount = () => board.reduce((n, s) => n + (s >= 0 ? 1 : 0), 0);
+  // a move = one or more consecutive jumps by the same stone
+  const moveCount = () => history.reduce((n, h, k) => n + (k > 0 && JUMPS[history[k - 1].j].b === JUMPS[h.j].a ? 0 : 1), 0);
+
+  /* ---------- stone animation ---------- */
+  function place(el, i) {
+    el.style.left = ((CELLS[i].c + 0.5) / N * 100) + '%';
+    el.style.top = ((CELLS[i].r + 0.5) / N * 100) + '%';
+  }
+  const stopAnims = el => { if (el.getAnimations) el.getAnimations().forEach(a => a.cancel()); };
+
+  function animateStone(id, from, to, offset) {
+    const el = stoneEls[id];
+    stopAnims(el);
+    place(el, to);
+    el.style.transform = '';
+    if (reduced || !el.animate) return;
+    const size = boardEl.clientWidth / N;
+    let dx = (CELLS[from].c - CELLS[to].c) * size;
+    let dy = (CELLS[from].r - CELLS[to].r) * size;
+    if (offset) { dx += offset[0]; dy += offset[1]; }
+    el.animate([
+      { transform: `${BASE} translate(${dx}px, ${dy}px)` },
+      { transform: `${BASE} translate(${dx / 2}px, ${dy / 2}px) scale(1.18)`, offset: 0.5 },
+      { transform: BASE },
+    ], { duration: 260, easing: 'cubic-bezier(.3, .7, .4, 1)' });
+  }
+  function hideStone(id) {
+    const el = stoneEls[id];
+    stopAnims(el);
+    if (reduced || !el.animate) { el.hidden = true; return; }
+    const an = el.animate([
+      { opacity: 1, transform: BASE },
+      { opacity: 0, transform: `${BASE} scale(.3)` },
+    ], { duration: 200, delay: 110, easing: 'ease-in', fill: 'forwards' });
+    an.onfinish = () => { el.hidden = true; an.cancel(); };
+  }
+  function showStone(id, i) {
+    const el = stoneEls[id];
+    stopAnims(el);
+    place(el, i);
+    el.style.transform = '';
+    el.hidden = false;
+    if (!reduced && el.animate) {
+      el.animate([{ opacity: 0, transform: `${BASE} scale(.3)` }, { opacity: 1, transform: BASE }], { duration: 200, easing: 'ease-out' });
+    }
+  }
+  function flash(color) {
+    const el = color === 'b' ? $('hudB') : $('hudW');
+    el.classList.remove('hit');
+    void el.offsetWidth;
+    el.classList.add('hit');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('hit'), 700);
+  }
+
+  /* ---------- status line ---------- */
+  function paintStatus() {
+    const [key, ...args] = status;
+    const f = S().msg[key];
+    statusEl.textContent = typeof f === 'function' ? f(...args) : f;
+  }
+  function setStatus(...s) { status = s; paintStatus(); }
+  function setEndStatus() {
+    const n = stoneCount();
+    if (n === 1) {
+      const i = board.findIndex(s => s >= 0);
+      if (i === CENTER) setStatus('winCenter', moveCount());
+      else setStatus('winOther', NAME[i]);
+    } else {
+      setStatus('stuck', n);
+    }
+  }
+  const idleStatus = () => (history.length && !anyLegal() ? setEndStatus() : setStatus('start'));
+
+  /* ---------- actions ---------- */
+  function reset() {
+    board.fill(-1);
+    history = [];
+    selected = -1;
+    let id = 0;
+    CELLS.forEach((_, i) => {
+      if (i === CENTER) return;
+      const el = stoneEls[id];
+      stopAnims(el);
+      el.hidden = false;
+      el.style.transform = '';
+      el.className = 'stone ' + PARITY[i];
+      place(el, i);
+      board[i] = id++;
+    });
+  }
+
+  function doJump(j, opt = {}) {
+    const { a, m, b } = JUMPS[j];
+    const stone = board[a];
+    const victim = board[m];
+    board[a] = -1; board[m] = -1; board[b] = stone;
+    history.push({ j, stone, victim });
+    if (opt.silent) { place(stoneEls[stone], b); stoneEls[victim].hidden = true; return; }
+    animateStone(stone, a, b, opt.offset);
+    hideStone(victim);
+    flash(PARITY[m]);
+    const over = !anyLegal();
+    selected = !over && legalFrom(b).length ? b : -1;   // the same stone can keep chaining
+    if (over) setEndStatus();
+    else setStatus('jumped', NAME[a], NAME[b], NAME[m], PARITY[a], PARITY[m], selected === b);
+    save();
+    render();
+  }
+
+  function undo() {
+    if (!history.length) return;
+    disarm();
+    const { j, stone, victim } = history.pop();
+    const { a, m, b } = JUMPS[j];
+    board[b] = -1; board[a] = stone; board[m] = victim;
+    animateStone(stone, b, a);
+    showStone(victim, m);
+    selected = -1;
+    setStatus('undone', NAME[a], NAME[b]);
+    save();
+    render();
+  }
+
+  function select(i) {
+    selected = i;
+    const k = legalFrom(i).length;
+    if (k) setStatus('picked', NAME[i], k);
+    else setStatus('blocked', NAME[i]);
+  }
+
+  function tap(i) {
+    disarm();
+    if (!anyLegal()) { selected = -1; setEndStatus(); render(); return; }   // game over: just repeat the result
+    if (selected >= 0 && i !== selected) {
+      const j = jumpBetween(selected, i);
+      if (j >= 0) { doJump(j); return; }
+    }
+    if (board[i] >= 0) {
+      if (i === selected) { selected = -1; idleStatus(); }
+      else select(i);
+    } else if (selected >= 0) {
+      selected = -1;
+      idleStatus();
+    }
+    render();
+  }
+
+  function disarm() {
+    if (!armed) return;
+    armed = false;
+    clearTimeout(armTimer);
+    restartBtn.classList.remove('armed');
+    restartBtn.textContent = S().restart;
+  }
+  function restart() {
+    if (history.length && anyLegal() && !armed) {   // ask once more before throwing away a game in progress
+      armed = true;
+      restartBtn.classList.add('armed');
+      restartBtn.textContent = S().confirmRestart;
+      armTimer = setTimeout(disarm, 3000);
+      return;
+    }
+    disarm();
+    reset();
+    setStatus('restarted');
+    save();
+    render();
+  }
+
+  /* ---------- persistence ---------- */
+  function save() { store.set(SAVE_KEY, JSON.stringify(history.map(h => h.j))); }
+  function load() {
+    reset();
+    let saved = [];
+    try { saved = JSON.parse(store.get(SAVE_KEY) || '[]'); } catch (e) { saved = []; }
+    if (!Array.isArray(saved)) saved = [];
+    for (const j of saved) {
+      if (!Number.isInteger(j) || j < 0 || j >= JUMPS.length || !isLegal(j)) break;
+      doJump(j, { silent: true });
+    }
+    save();
+    idleStatus();
+  }
+
+  /* ---------- rendering ---------- */
+  function render() {
+    const t = S();
+    const targets = new Set(selected >= 0 ? legalFrom(selected).map(j => JUMPS[j].b) : []);
+    cellEls.forEach((el, i) => {
+      const tgt = targets.has(i);
+      el.classList.toggle('target', tgt);
+      el.setAttribute('aria-label', t.cell(NAME[i], i === selected ? 'sel' : tgt ? 'target' : board[i] >= 0 ? PARITY[i] : 'empty'));
+    });
+    stoneEls.forEach((el, id) => el.classList.toggle('sel', selected >= 0 && board[selected] === id));
+    let nb = 0;
+    let nw = 0;
+    board.forEach((s, i) => { if (s >= 0) { if (PARITY[i] === 'b') nb++; else nw++; } });
+    $('numLeft').textContent = String(nb + nw);
+    $('numMoves').textContent = String(moveCount());
+    $('numJumps').textContent = t.jumps(history.length);
+    $('numB').textContent = String(nb);
+    $('numW').textContent = String(nw);
+    ledB.forEach((d, k) => d.classList.toggle('off', k >= nb));
+    ledW.forEach((d, k) => d.classList.toggle('off', k >= nw));
+    undoBtn.disabled = history.length === 0;
+  }
+
+  function applyLang() {
+    const t = S();
+    document.documentElement.lang = t.htmlLang;
+    document.title = t.docTitle;
+    $('title').textContent = t.title;
+    $('subtitle').textContent = t.subtitle;
+    langBtn.textContent = t.langBtn;
+    langBtn.setAttribute('lang', t.langBtnLang);
+    langBtn.setAttribute('aria-label', t.langBtnLabel);
+    boardEl.setAttribute('aria-label', t.board);
+    $('lblLeft').textContent = t.left;
+    $('lblMoves').textContent = t.moves;
+    $('lblB').textContent = t.black;
+    $('lblW').textContent = t.white;
+    undoBtn.textContent = t.undo;
+    restartBtn.textContent = armed ? t.confirmRestart : t.restart;
+    $('source').textContent = t.source;
+    const notes = $('notes');
+    notes.textContent = '';
+    for (const [head, body] of t.notes) {
+      const p = document.createElement('p');
+      const b = document.createElement('b');
+      b.textContent = head;
+      p.append(b, body);
+      notes.appendChild(p);
+    }
+    paintStatus();
+    render();
+  }
+
+  /* ---------- input: tap / click / keyboard ---------- */
+  let suppressClick = false;
+  cellsEl.addEventListener('click', e => {
+    if (suppressClick) return;
+    const el = e.target.closest('.cell');
+    if (!el) return;
+    const i = Number(el.dataset.i);
+    if (focusIdx !== i) { cellEls[focusIdx].tabIndex = -1; focusIdx = i; el.tabIndex = 0; }
+    tap(i);
+  });
+
+  cellsEl.addEventListener('keydown', e => {
+    const el = e.target.closest('.cell');
+    if (!el) return;
+    const i = Number(el.dataset.i);
+    const d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+    if (d) {
+      e.preventDefault();
+      let { r, c } = CELLS[i];
+      do { r += d[0]; c += d[1]; } while (r >= 0 && r < N && c >= 0 && c < N && !inBoard(r, c));
+      if (inBoard(r, c)) {
+        const k = AT.get(r * N + c);
+        cellEls[focusIdx].tabIndex = -1;
+        focusIdx = k;
+        cellEls[k].tabIndex = 0;
+        cellEls[k].focus();
+      }
+    } else if (e.key === 'Escape' && selected >= 0) {
+      selected = -1;
+      idleStatus();
+      render();
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      undo();
+    }
+  });
+
+  /* ---------- input: drag a stone ---------- */
+  let drag = null;
+  // on touch the dragged stone floats a little above the finger so it stays visible
+  const lift = d => (d.touch ? -0.6 * boardEl.clientWidth / N : 0);
+  function cellAt(x, y) {
+    const box = boardEl.getBoundingClientRect();
+    const c = Math.floor((x - box.left) / box.width * N);
+    const r = Math.floor((y - box.top) / box.height * N);
+    return inBoard(r, c) ? AT.get(r * N + c) : -1;
+  }
+  boardEl.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const el = e.target.closest('.cell');
+    if (!el) return;
+    const i = Number(el.dataset.i);
+    if (board[i] < 0 || !anyLegal()) return;
+    drag = { i, id: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, touch: e.pointerType === 'touch', over: -1 };
+  });
+  boardEl.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x0;
+    const dy = e.clientY - drag.y0;
+    if (!drag.on) {
+      if (Math.hypot(dx, dy) < 6) return;
+      drag.on = true;
+      try { boardEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      disarm();
+      if (selected !== drag.i) { select(drag.i); render(); }
+      stopAnims(stoneEls[board[drag.i]]);
+      stoneEls[board[drag.i]].classList.add('drag');
+    }
+    stoneEls[board[drag.i]].style.transform = `${BASE} translate(${dx}px, ${dy + lift(drag)}px)`;
+    const t = cellAt(e.clientX, e.clientY);
+    const over = t >= 0 && jumpBetween(drag.i, t) >= 0 ? t : -1;
+    if (over !== drag.over) {
+      if (drag.over >= 0) cellEls[drag.over].classList.remove('over');
+      if (over >= 0) cellEls[over].classList.add('over');
+      drag.over = over;
+    }
+  });
+  function endDrag(e, cancelled) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    if (!d.on) return;                       // a plain tap: the click handler takes it
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 0);
+    const el = stoneEls[board[d.i]];
+    el.classList.remove('drag');
+    if (d.over >= 0) cellEls[d.over].classList.remove('over');
+    const dx = e.clientX - d.x0;
+    const dy = e.clientY - d.y0 + lift(d);
+    const target = cancelled ? -1 : cellAt(e.clientX, e.clientY);
+    const j = target >= 0 ? jumpBetween(d.i, target) : -1;
+    if (j >= 0) { doJump(j, { offset: [dx, dy] }); return; }
+    el.style.transform = '';
+    if (!reduced && el.animate && !cancelled) {
+      el.animate([{ transform: `${BASE} translate(${dx}px, ${dy}px)` }, { transform: BASE }], { duration: 180, easing: 'ease-out' });
+    }
+  }
+  boardEl.addEventListener('pointerup', e => endDrag(e, false));
+  boardEl.addEventListener('pointercancel', e => endDrag(e, true));
+
+  /* ---------- buttons ---------- */
+  undoBtn.addEventListener('click', undo);
+  restartBtn.addEventListener('click', restart);
+  langBtn.addEventListener('click', () => {
+    lang = lang === 'en' ? 'zh' : 'en';
+    store.set(LANG_KEY, lang);
+    applyLang();
+  });
+
+  /* ---------- start ---------- */
+  load();
+  applyLang();
+})();
+</script>
+</body>
+</html>
