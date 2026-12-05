@@ -31,7 +31,7 @@
   button { font: inherit; color: inherit; }
 
   .page {
-    --chrome: 246px;   /* height of everything on the first screen except the board */
+    --chrome: 300px;   /* height of everything on the first screen except the board */
     max-width: 600px;
     margin: 0 auto;
     padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
@@ -134,6 +134,7 @@
   }
   .btn.armed, .btn.armed:hover, .btn.armed:active { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn:focus-visible, .lang:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .controls .break { flex-basis: 100%; height: 0; }
   .seg { display: flex; border: 1.5px solid var(--ink); border-radius: 4px; overflow: hidden; }
   .seg button { min-height: 41px; padding: 0 12px; background: transparent; border: 0; font-size: 14px; font-weight: 600; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   .seg button + button { border-left: 1.5px solid var(--ink); }
@@ -145,7 +146,7 @@
   .fam { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 12px; border-radius: 6px; border: 1.5px solid rgba(22, 22, 22, .25); background: transparent; color: inherit; cursor: pointer; text-align: left; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   .fam[aria-pressed="true"] { border: 2px solid var(--ink); background: #f7f7f4; }
   .fam:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .fam .lbl { width: 4.6em; font-size: 13px; font-weight: 600; }
+  .fam .lbl { width: 1.6em; font-size: 18px; font-size: 13px; font-weight: 600; }
   .chip { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 52px; height: 30px; box-sizing: border-box; border-radius: 6px; border: 2px solid; font-family: var(--serif); font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
   .chip small { font-size: 10px; }
   .chip.k0 { background: var(--c0); border-color: var(--d0); }
@@ -237,6 +238,7 @@
   <div class="controls">
     <button class="btn" id="undo" type="button">Undo</button>
     <button class="btn" id="restart" type="button">Restart</button>
+    <span class="break" aria-hidden="true"></span>
     <div class="seg" id="views" role="group" aria-label="View">
       <button type="button" data-v="plain" aria-pressed="true">B/W</button>
       <button type="button" data-v="stripes" aria-pressed="false">Stripes</button>
@@ -308,12 +310,15 @@
       undo: 'Undo', restart: 'Restart', confirmRestart: 'Tap again to restart',
       source: 'Source on GitHub',
       view: 'View', views: { plain: 'B/W', stripes: 'Stripes', jump: 'Jumps' },
-      colour: k => `colour ${k}`,
-      fam: { u: '／ x+y', v: '＼ x−y' },
-      famLabel: (f, active) => `${f === 'u' ? 'Rising' : 'Falling'} diagonals` + (active ? ', shown on the board' : ', tap to show on the board'),
-      triNote: { stripes: 'Each box counts the stones on that colour (● odd, ○ even). Every jump touches one hole of each colour, so all three flip together and the ≠ and = never change. Tap a row to switch direction.',
-                 jump: 'The board lights up the holes a jump would touch: always one of each colour. Each box counts the stones on that colour (● odd, ○ even); the ≠ and = never change. Tap a row to switch direction.' },
-      touched: ' It touched colours 0, 1 and 2 once each.',
+      colour: k => `color ${k}`,
+      fam: { u: '／', v: '＼' },
+      famLabel: f => `${f === 'u' ? 'Rising' : 'Falling'} diagonals`,
+      famItem: (k, n, odd) => `color ${k}: ${n} ${n === 1 ? 'stone' : 'stones'}, ${odd ? 'odd' : 'even'}`,
+      rel: same => (same ? 'same parity' : 'different parity'),
+      sep: ', ', end: '. ',
+      triNote: { stripes: 'Each box counts the stones on that color (● odd, ○ even). Every jump touches one hole of each color, so all three flip together and the ≠ and = never change. Tap a row to switch direction.',
+                 jump: 'Select a stone to light up the holes its jumps would touch: always one of each color. Each box counts the stones on that color (● odd, ○ even); the ≠ and = never change. Tap a row to switch direction.' },
+      touched: ' That jump: one hole of each color.',
       cell: (n, s) => `${n}, ` + { b: 'black stone', w: 'white stone', empty: 'empty', sel: 'selected', target: 'you can land here' }[s],
       msg: {
         start: 'Tap a stone, then tap a ringed hole to land. You can also drag.',
@@ -329,7 +334,7 @@
       notes: [
         ['How to play', 'Jump a stone over a neighboring stone, across or down but never diagonally, into the empty hole just beyond it. The stone you jump over is removed. Finish with one stone left; finishing in the center is the hard version.'],
         ['Black and white', 'Every jump moves a stone two holes, so a black stone can only take white stones and a white stone can only take black ones. The lower corners count what is left of each color; both start at 16. To finish in the center, the last stone has to be black, so every white stone must go.'],
-        ['Three colours', 'Paint the diagonals in three repeating colours. Any jump, across or down, covers three holes in a row, one of each colour, so the stone counts on the three colours all change by one together. Stripes keeps the colours on the board; Jumps shows them only on the holes a jump would touch.'],
+        ['Three colors', 'Paint the diagonals in three repeating colors. Any jump, across or down, covers three holes in a row, one of each color, so the stone counts on the three colors all change by one together. Stripes keeps the colors on the board; Jumps shows them only on the holes a jump would touch.'],
       ],
     },
     zh: {
@@ -344,11 +349,14 @@
       source: '源码在 GitHub',
       view: '视图', views: { plain: '黑白', stripes: '斜纹', jump: '跳时' },
       colour: k => `${k} 号色`,
-      fam: { u: '／ x+y', v: '＼ x−y' },
-      famLabel: (f, active) => (f === 'u' ? '／ 方向斜纹' : '＼ 方向斜纹') + (active ? '，正显示在棋盘上' : '，点一下换到棋盘上'),
+      fam: { u: '／', v: '＼' },
+      famLabel: f => (f === 'u' ? '／ 方向斜纹' : '＼ 方向斜纹'),
+      famItem: (k, n, odd) => `${k} 号色 ${n} 颗，${odd ? '奇数' : '偶数'}`,
+      rel: same => (same ? '奇偶相同' : '奇偶不同'),
+      sep: '，', end: '：',
       triNote: { stripes: '色块里是该色格子上剩几颗（●奇 ○偶）。每一跳都恰好碰到三色各一格，三个奇偶一起翻转，≠ 和 = 永远不变。点一行换斜纹方向。',
                  jump: '选中一颗子时，棋盘只给这一跳会碰到的格子上色：永远是三色各一格。色块里是该色格子上剩几颗（●奇 ○偶），≠ 和 = 永远不变。点一行换斜纹方向。' },
-      touched: '碰到 0、1、2 号色各一格。',
+      touched: '这一跳：三色各一格。',
       cell: (n, s) => n + '，' + { b: '黑子', w: '白子', empty: '空', sel: '已选中', target: '可以落在这里' }[s],
       msg: {
         start: '点一颗子，再点亮圈的空位；也可以直接拖。',
@@ -504,7 +512,8 @@
   function paintStatus() {
     const [key, ...args] = status;
     const f = S().msg[key];
-    statusEl.textContent = (typeof f === 'function' ? f(...args) : f) + (key === 'jumped' && view !== 'plain' ? S().touched : '');
+    const text = (typeof f === 'function' ? f(...args) : f) + (key === 'jumped' && view !== 'plain' ? S().touched : '');
+    if (statusEl.textContent !== text) statusEl.textContent = text;   // avoid re-announcing unchanged text
   }
   function setStatus(...s) { status = s; paintStatus(); }
   function setEndStatus() {
@@ -629,6 +638,7 @@
       if (!Number.isInteger(j) || j < 0 || j >= JUMPS.length || !isLegal(j)) break;
       doJump(j, { silent: true });
     }
+    lastJump = history.length ? history[history.length - 1].j : -1;
     save();
     idleStatus();
   }
@@ -641,7 +651,7 @@
     const tri = view !== 'plain';
     const lit = new Set();
     if (view === 'jump') {
-      for (const j of (legal.length ? legal : lastJump >= 0 ? [lastJump] : [])) { const { a, m, b } = JUMPS[j]; lit.add(a).add(m).add(b); }
+      for (const j of (selected >= 0 ? legal : lastJump >= 0 ? [lastJump] : [])) { const { a, m, b } = JUMPS[j]; lit.add(a).add(m).add(b); }
     }
     cellEls.forEach((el, i) => {
       const tgt = targets.has(i);
@@ -650,7 +660,7 @@
       el.classList.toggle('target', tgt);
       for (let q = 0; q < 3; q++) el.classList.toggle('t' + q, on && q === k);
       el.firstChild.textContent = String(k);
-      el.setAttribute('aria-label', t.cell(NAME[i], i === selected ? 'sel' : tgt ? 'target' : board[i] >= 0 ? PARITY[i] : 'empty') + (tri ? (lang === 'zh' ? '，' : ', ') + t.colour(k) : ''));
+      el.setAttribute('aria-label', t.cell(NAME[i], i === selected ? 'sel' : tgt ? 'target' : board[i] >= 0 ? PARITY[i] : 'empty') + (on ? t.sep + t.colour(k) : ''));
     });
     renderTri();
     stoneEls.forEach((el, id) => el.classList.toggle('sel', selected >= 0 && board[selected] === id));
@@ -683,7 +693,7 @@
       const rel = (x, y) => `<span class="rel">${par[x] !== par[y] ? '≠' : '='}</span>`;
       btn.innerHTML = `<span class="lbl">${t.fam[f]}</span>` + chip(0) + rel(0, 1) + chip(1) + rel(1, 2) + chip(2);
       btn.setAttribute('aria-pressed', String(f === fam));
-      btn.setAttribute('aria-label', t.famLabel(f, f === fam) + '. ' + [0, 1, 2].map(k => `${t.colour(k)}: ${cnt[k]}`).join(', '));
+      btn.setAttribute('aria-label', t.famLabel(f) + t.end + [t.famItem(0, cnt[0], par[0]), t.rel(par[0] === par[1]), t.famItem(1, cnt[1], par[1]), t.rel(par[1] === par[2]), t.famItem(2, cnt[2], par[2])].join(t.sep));
     });
     $('triNote').textContent = t.triNote[view];
   }
