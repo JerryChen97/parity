@@ -19,6 +19,9 @@
     --ink: #161616;
     --muted: #595b57;
     --accent: #d7381e;
+    /* three-colour view: PennyLane magenta / amber / sky at 42% over the board grey */
+    --c0: #e075cd; --c1: #e0c477; --c2: #75bfdd;
+    --d0: #ff00d9; --d1: #ffbe0c; --d2: #00b1ff;
     --serif: "Noto Serif SC", "Songti SC", "STSong", "Source Han Serif SC", "Noto Serif CJK SC", "SimSun", serif;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", Roboto, sans-serif;
   }
@@ -65,6 +68,12 @@
   }
   .cells, .hud-layer { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(7, 1fr); }
   .cell { position: relative; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--board); cursor: pointer; touch-action: none; touch-action: pinch-zoom; }
+  .cell.t0 { background: var(--c0); }
+  .cell.t1 { background: var(--c1); }
+  .cell.t2 { background: var(--c2); }
+  .ci { position: absolute; top: 6%; left: 8%; font-size: 10px; font-size: max(9px, 2.4cqw); line-height: 1; color: rgba(22, 22, 22, .6); display: none; pointer-events: none; }
+  .cell.t0 .ci, .cell.t1 .ci, .cell.t2 .ci { display: block; }
+  .cell { transition: background-color .18s ease; }
   .hole { position: absolute; inset: 25%; border-radius: 50%; background: var(--hole); box-shadow: inset 0 2px 3px rgba(0, 0, 0, .35), 0 1px 0 rgba(255, 255, 255, .45); }
   .cell.goal::before { content: ""; position: absolute; inset: 11%; border-radius: 50%; border: 1.5px solid var(--accent); }
   .mark { position: absolute; inset: 30%; border-radius: 50%; border: 3px solid var(--accent); background: rgba(215, 56, 30, .18); opacity: 0; transform: scale(.5); transition: opacity .15s ease, transform .15s ease; }
@@ -125,6 +134,25 @@
   }
   .btn.armed, .btn.armed:hover, .btn.armed:active { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn:focus-visible, .lang:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .seg { display: flex; border: 1.5px solid var(--ink); border-radius: 4px; overflow: hidden; }
+  .seg button { min-height: 41px; padding: 0 12px; background: transparent; border: 0; font-size: 14px; font-weight: 600; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .seg button + button { border-left: 1.5px solid var(--ink); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--page); }
+  .seg button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+  @media (max-width: 400px) { .controls .btn { min-width: 0; padding: 10px 14px; } .seg button { padding: 0 10px; } }
+  .tri { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; max-width: 36em; }
+  .tri[hidden] { display: none; }
+  .fam { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 12px; border-radius: 6px; border: 1.5px solid rgba(22, 22, 22, .25); background: transparent; color: inherit; cursor: pointer; text-align: left; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .fam[aria-pressed="true"] { border: 2px solid var(--ink); background: #f7f7f4; }
+  .fam:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .fam .lbl { width: 4.6em; font-size: 13px; font-weight: 600; }
+  .chip { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 52px; height: 30px; box-sizing: border-box; border-radius: 6px; border: 2px solid; font-family: var(--serif); font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .chip small { font-size: 10px; }
+  .chip.k0 { background: var(--c0); border-color: var(--d0); }
+  .chip.k1 { background: var(--c1); border-color: var(--d1); }
+  .chip.k2 { background: var(--c2); border-color: var(--d2); }
+  .rel { width: 14px; text-align: center; font-size: 18px; font-weight: 700; }
+  .tri-note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
   .notes { margin-top: 28px; max-width: 36em; font-size: 14.5px; line-height: 1.6; color: #2a2b29; }
   html[lang^="zh"] .notes { line-height: 1.75; }
   .notes p { margin: 0 0 12px; }
@@ -139,15 +167,16 @@
       max-width: 1060px;
       display: grid;
       grid-template-columns: minmax(0, 600px) minmax(280px, 1fr);
-      grid-template-areas: "head head" "arena controls" "arena status" "arena notes" "arena foot";
-      grid-template-rows: auto auto auto auto 1fr;
+      grid-template-areas: "head head" "arena controls" "arena status" "arena tri" "arena notes" "arena foot";
+      grid-template-rows: auto auto auto auto auto 1fr;
       column-gap: 56px;
       padding-top: 48px;
     }
     .masthead { grid-area: head; }
-    .arena { grid-area: arena; margin-top: 22px; width: 100%; }
+    .arena { grid-area: arena; margin-top: 22px; width: 100%; align-self: start; }
     .controls { grid-area: controls; margin-top: 40px; }
     .status { grid-area: status; }
+    .tri { grid-area: tri; }
     .notes { grid-area: notes; }
     .foot { grid-area: foot; }
   }
@@ -157,17 +186,18 @@
       max-width: none;
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
-      grid-template-areas: "arena head" "arena controls" "arena status" "arena notes" "arena foot";
-      grid-template-rows: auto auto auto auto 1fr;
+      grid-template-areas: "arena head" "arena controls" "arena status" "arena tri" "arena notes" "arena foot";
+      grid-template-rows: auto auto auto auto auto 1fr;
       column-gap: 28px;
       align-items: start;
       padding-top: max(10px, env(safe-area-inset-top));
       padding-bottom: max(10px, env(safe-area-inset-bottom));
     }
     .masthead { grid-area: head; }
-    .arena { grid-area: arena; margin: 0; min-width: 0; max-width: none; width: calc(100vh - 40px); width: calc(100svh - 40px); }
+    .arena { grid-area: arena; align-self: start; margin: 0; min-width: 0; max-width: none; width: calc(100vh - 40px); width: calc(100svh - 40px); }
     .controls { grid-area: controls; margin-top: 12px; }
     .status { grid-area: status; }
+    .tri { grid-area: tri; }
     .notes { grid-area: notes; margin-top: 14px; }
     .foot { grid-area: foot; }
     h1, html[lang^="zh"] h1 { font-size: 34px; }
@@ -207,9 +237,20 @@
   <div class="controls">
     <button class="btn" id="undo" type="button">Undo</button>
     <button class="btn" id="restart" type="button">Restart</button>
+    <div class="seg" id="views" role="group" aria-label="View">
+      <button type="button" data-v="plain" aria-pressed="true">B/W</button>
+      <button type="button" data-v="stripes" aria-pressed="false">Stripes</button>
+      <button type="button" data-v="jump" aria-pressed="false">Jumps</button>
+    </div>
   </div>
 
   <p class="status" id="status" aria-live="polite"></p>
+
+  <section class="tri" id="tri" hidden>
+    <button class="fam" type="button" data-f="u"></button>
+    <button class="fam" type="button" data-f="v"></button>
+    <p class="tri-note" id="triNote"></p>
+  </section>
 
   <section class="notes" id="notes"></section>
 
@@ -234,6 +275,12 @@
   const CENTER = AT.get(3 * N + 3);
   const NAME = CELLS.map(({ r, c }) => 'abcdefg'[c] + (r + 1));
   const PARITY = CELLS.map(({ r, c }) => ((r + c) % 2 === 0 ? 'b' : 'w'));   // a stone keeps its hole's parity forever
+  // three colours along each diagonal direction: a jump always touches one hole of each
+  const mod3 = k => ((k % 3) + 3) % 3;
+  const FAM = {
+    u: CELLS.map(({ r, c }) => mod3(c + r)),   // ／ stripes: x + y, rows counted downward
+    v: CELLS.map(({ r, c }) => mod3(c - r)),   // ＼ stripes: x − y
+  };
   const JUMPS = [];                                                           // {a: from, m: jumped over, b: to}
   const FROM = CELLS.map(() => []);
   CELLS.forEach(({ r, c }, a) => {
@@ -260,6 +307,13 @@
       black: 'Black', white: 'White',
       undo: 'Undo', restart: 'Restart', confirmRestart: 'Tap again to restart',
       source: 'Source on GitHub',
+      view: 'View', views: { plain: 'B/W', stripes: 'Stripes', jump: 'Jumps' },
+      colour: k => `colour ${k}`,
+      fam: { u: '／ x+y', v: '＼ x−y' },
+      famLabel: (f, active) => `${f === 'u' ? 'Rising' : 'Falling'} diagonals` + (active ? ', shown on the board' : ', tap to show on the board'),
+      triNote: { stripes: 'Each box counts the stones on that colour (● odd, ○ even). Every jump touches one hole of each colour, so all three flip together and the ≠ and = never change. Tap a row to switch direction.',
+                 jump: 'The board lights up the holes a jump would touch: always one of each colour. Each box counts the stones on that colour (● odd, ○ even); the ≠ and = never change. Tap a row to switch direction.' },
+      touched: ' It touched colours 0, 1 and 2 once each.',
       cell: (n, s) => `${n}, ` + { b: 'black stone', w: 'white stone', empty: 'empty', sel: 'selected', target: 'you can land here' }[s],
       msg: {
         start: 'Tap a stone, then tap a ringed hole to land. You can also drag.',
@@ -275,6 +329,7 @@
       notes: [
         ['How to play', 'Jump a stone over a neighboring stone, across or down but never diagonally, into the empty hole just beyond it. The stone you jump over is removed. Finish with one stone left; finishing in the center is the hard version.'],
         ['Black and white', 'Every jump moves a stone two holes, so a black stone can only take white stones and a white stone can only take black ones. The lower corners count what is left of each color; both start at 16. To finish in the center, the last stone has to be black, so every white stone must go.'],
+        ['Three colours', 'Paint the diagonals in three repeating colours. Any jump, across or down, covers three holes in a row, one of each colour, so the stone counts on the three colours all change by one together. Stripes keeps the colours on the board; Jumps shows them only on the holes a jump would touch.'],
       ],
     },
     zh: {
@@ -287,6 +342,13 @@
       black: '黑子', white: '白子',
       undo: '撤销', restart: '重来', confirmRestart: '再点一次重来',
       source: '源码在 GitHub',
+      view: '视图', views: { plain: '黑白', stripes: '斜纹', jump: '跳时' },
+      colour: k => `${k} 号色`,
+      fam: { u: '／ x+y', v: '＼ x−y' },
+      famLabel: (f, active) => (f === 'u' ? '／ 方向斜纹' : '＼ 方向斜纹') + (active ? '，正显示在棋盘上' : '，点一下换到棋盘上'),
+      triNote: { stripes: '色块里是该色格子上剩几颗（●奇 ○偶）。每一跳都恰好碰到三色各一格，三个奇偶一起翻转，≠ 和 = 永远不变。点一行换斜纹方向。',
+                 jump: '选中一颗子时，棋盘只给这一跳会碰到的格子上色：永远是三色各一格。色块里是该色格子上剩几颗（●奇 ○偶），≠ 和 = 永远不变。点一行换斜纹方向。' },
+      touched: '碰到 0、1、2 号色各一格。',
       cell: (n, s) => n + '，' + { b: '黑子', w: '白子', empty: '空', sel: '已选中', target: '可以落在这里' }[s],
       msg: {
         start: '点一颗子，再点亮圈的空位；也可以直接拖。',
@@ -302,6 +364,7 @@
       notes: [
         ['玩法', '一颗子横着或竖着跳过紧挨着的一颗子，落进它后面的空位，被跳过的那颗拿走，不能斜着跳。最后只剩 1 颗就算赢，停在正中心最难。'],
         ['黑与白', '每一跳都走两格，所以黑子只能吃白子，白子只能吃黑子。棋盘下方两个角分别记着黑子、白子还剩几颗，开局各 16 颗。想在正中心收尾，最后那颗一定是黑子，所以白子必须全部吃光。'],
+        ['三色', '把斜线按三种颜色循环涂。无论横跳竖跳，一跳都盖住连成一线的三格，正好三色各一，所以三种颜色上的子数总是一起变一。「斜纹」让颜色一直铺在棋盘上，「跳时」只在一跳会碰到的格子上显示颜色。'],
       ],
     },
   };
@@ -316,9 +379,14 @@
   const BASE = 'translate(-50%, -50%)';
   const SAVE_KEY = 'parity:game';
   const LANG_KEY = 'parity:lang';
+  const VIEW_KEY = 'parity:view';
+  const FAM_KEY = 'parity:fam';
 
   let lang = store.get(LANG_KEY) === 'zh' ? 'zh' : 'en';   // English unless the visitor picked Chinese
   const S = () => STRINGS[lang];
+  const VIEWS = ['plain', 'stripes', 'jump'];
+  let view = VIEWS.includes(store.get(VIEW_KEY)) ? store.get(VIEW_KEY) : 'plain';
+  let fam = store.get(FAM_KEY) === 'v' ? 'v' : 'u';
 
   /* ---------- state ---------- */
   const board = new Array(CELLS.length).fill(-1);   // hole -> stone id, or -1 when empty
@@ -328,6 +396,7 @@
   let armed = false;
   let armTimer = 0;
   let focusIdx = CENTER;
+  let lastJump = -1;   // the jump just played, lit up in the Jumps view
 
   /* ---------- DOM ---------- */
   const boardEl = $('board');
@@ -345,7 +414,7 @@
     el.style.gridColumn = String(c + 1);
     el.dataset.i = String(i);
     el.tabIndex = i === focusIdx ? 0 : -1;
-    el.innerHTML = '<span class="hole"></span><span class="mark"></span>';
+    el.innerHTML = '<span class="ci"></span><span class="hole"></span><span class="mark"></span>';
     cellsEl.appendChild(el);
     return el;
   });
@@ -435,7 +504,7 @@
   function paintStatus() {
     const [key, ...args] = status;
     const f = S().msg[key];
-    statusEl.textContent = typeof f === 'function' ? f(...args) : f;
+    statusEl.textContent = (typeof f === 'function' ? f(...args) : f) + (key === 'jumped' && view !== 'plain' ? S().touched : '');
   }
   function setStatus(...s) { status = s; paintStatus(); }
   function setEndStatus() {
@@ -454,6 +523,7 @@
   function reset() {
     board.fill(-1);
     history = [];
+    lastJump = -1;
     selected = -1;
     let id = 0;
     CELLS.forEach((_, i) => {
@@ -475,6 +545,7 @@
     board[a] = -1; board[m] = -1; board[b] = stone;
     history.push({ j, stone, victim });
     if (opt.silent) { place(stoneEls[stone], b); stoneEls[victim].hidden = true; return; }
+    lastJump = j;
     animateStone(stone, a, b, opt.offset);
     hideStone(victim);
     flash(PARITY[m]);
@@ -495,6 +566,7 @@
     animateStone(stone, b, a);
     showStone(victim, m);
     selected = -1;
+    lastJump = -1;
     setStatus('undone', NAME[a], NAME[b]);
     save();
     render();
@@ -564,12 +636,23 @@
   /* ---------- rendering ---------- */
   function render() {
     const t = S();
-    const targets = new Set(selected >= 0 ? legalFrom(selected).map(j => JUMPS[j].b) : []);
+    const legal = selected >= 0 ? legalFrom(selected) : [];
+    const targets = new Set(legal.map(j => JUMPS[j].b));
+    const tri = view !== 'plain';
+    const lit = new Set();
+    if (view === 'jump') {
+      for (const j of (legal.length ? legal : lastJump >= 0 ? [lastJump] : [])) { const { a, m, b } = JUMPS[j]; lit.add(a).add(m).add(b); }
+    }
     cellEls.forEach((el, i) => {
       const tgt = targets.has(i);
+      const k = FAM[fam][i];
+      const on = view === 'stripes' || lit.has(i);
       el.classList.toggle('target', tgt);
-      el.setAttribute('aria-label', t.cell(NAME[i], i === selected ? 'sel' : tgt ? 'target' : board[i] >= 0 ? PARITY[i] : 'empty'));
+      for (let q = 0; q < 3; q++) el.classList.toggle('t' + q, on && q === k);
+      el.firstChild.textContent = String(k);
+      el.setAttribute('aria-label', t.cell(NAME[i], i === selected ? 'sel' : tgt ? 'target' : board[i] >= 0 ? PARITY[i] : 'empty') + (tri ? (lang === 'zh' ? '，' : ', ') + t.colour(k) : ''));
     });
+    renderTri();
     stoneEls.forEach((el, id) => el.classList.toggle('sel', selected >= 0 && board[selected] === id));
     let nb = 0;
     let nw = 0;
@@ -582,6 +665,27 @@
     ledB.forEach((d, k) => d.classList.toggle('off', k >= nb));
     ledW.forEach((d, k) => d.classList.toggle('off', k >= nw));
     undoBtn.disabled = history.length === 0;
+  }
+
+  const viewBtns = Array.from($('views').querySelectorAll('button'));
+  const famBtns = Array.from($('tri').querySelectorAll('.fam'));
+  function renderTri() {
+    const t = S();
+    viewBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === view)));
+    $('tri').hidden = view === 'plain';
+    if (view === 'plain') return;
+    famBtns.forEach(btn => {
+      const f = btn.dataset.f;
+      const cnt = [0, 0, 0];
+      board.forEach((s, i) => { if (s >= 0) cnt[FAM[f][i]]++; });
+      const par = cnt.map(n => n % 2);
+      const chip = k => `<span class="chip k${k}">${cnt[k]}<small>${par[k] ? '●' : '○'}</small></span>`;
+      const rel = (x, y) => `<span class="rel">${par[x] !== par[y] ? '≠' : '='}</span>`;
+      btn.innerHTML = `<span class="lbl">${t.fam[f]}</span>` + chip(0) + rel(0, 1) + chip(1) + rel(1, 2) + chip(2);
+      btn.setAttribute('aria-pressed', String(f === fam));
+      btn.setAttribute('aria-label', t.famLabel(f, f === fam) + '. ' + [0, 1, 2].map(k => `${t.colour(k)}: ${cnt[k]}`).join(', '));
+    });
+    $('triNote').textContent = t.triNote[view];
   }
 
   function applyLang() {
@@ -599,6 +703,8 @@
     $('lblB').textContent = t.black;
     $('lblW').textContent = t.white;
     undoBtn.textContent = t.undo;
+    $('views').setAttribute('aria-label', t.view);
+    viewBtns.forEach(b => { b.textContent = t.views[b.dataset.v]; });
     restartBtn.textContent = armed ? t.confirmRestart : t.restart;
     $('source').textContent = t.source;
     const notes = $('notes');
@@ -721,6 +827,17 @@
   /* ---------- buttons ---------- */
   undoBtn.addEventListener('click', undo);
   restartBtn.addEventListener('click', restart);
+  viewBtns.forEach(b => b.addEventListener('click', () => {
+    view = b.dataset.v;
+    store.set(VIEW_KEY, view);
+    paintStatus();
+    render();
+  }));
+  famBtns.forEach(b => b.addEventListener('click', () => {
+    fam = b.dataset.f;
+    store.set(FAM_KEY, fam);
+    render();
+  }));
   langBtn.addEventListener('click', () => {
     lang = lang === 'en' ? 'zh' : 'en';
     store.set(LANG_KEY, lang);
