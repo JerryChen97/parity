@@ -12,7 +12,7 @@ on:
     paths: ["android/**", "index.html", ".github/workflows/android.yml"]
 
 permissions:
-  contents: read
+  contents: write   # the Release step
 
 jobs:
   build:
@@ -41,12 +41,31 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
           echo "KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
-      # the debug APK installs directly on a phone; the release bundle is what Google Play takes
       - name: Build
-        run: gradle -p android assembleDebug bundleRelease -PversionCode=${{ github.run_number }} -PversionName="$VERSION_NAME"
+        run: gradle -p android assembleDebug assembleRelease bundleRelease -PversionCode=${{ github.run_number }} -PversionName="$VERSION_NAME"
+      # fail the build unless the app really is the bundled page with no permissions
+      - name: Check
+        run: |
+          out=android/app/build/outputs
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          unzip -p $out/apk/debug/app-debug.apk assets/index.html | cmp - index.html
+          ! "$tools/aapt2" dump permissions $out/apk/debug/app-debug.apk | grep uses-permission
+          if [ -n "$KEYSTORE_FILE" ]; then
+            "$tools/apksigner" verify $out/apk/release/app-release.apk
+            jarsigner -verify $out/bundle/release/app-release.aab | grep -q "jar verified"
+            cp $out/apk/release/app-release.apk "parity-$VERSION_NAME.apk"
+            cp $out/bundle/release/app-release.aab "parity-$VERSION_NAME.aab"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: parity-android
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
-            android/app/build/outputs/bundle/release/app-release.aab
+            parity-*.apk
+            parity-*.aab
+      # a v* tag publishes the signed APK (install directly) and bundle (upload to Play)
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v') && env.KEYSTORE_FILE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "parity-$VERSION_NAME.apk" "parity-$VERSION_NAME.aab" --title "Parity $VERSION_NAME" --notes "Android build. Install the .apk directly, or upload the .aab to Google Play."

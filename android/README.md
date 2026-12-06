@@ -7,10 +7,12 @@ A thin wrapper: one `WebView` showing the repository's `index.html`, which is co
 
 ## Build
 
-The **Android** workflow builds on every `v*` tag, on demand from the Actions tab, and on pull requests that touch the app. It uploads one artifact, `parity-android`, containing
+The **Android** workflow builds on every `v*` tag, on demand from the Actions tab, and on pull requests that touch the app. Once the signing secrets below exist it produces
 
-- `app-debug.apk` — installs straight onto a phone (allow "install unknown apps"), no Play needed
-- `app-release.aab` — the bundle to upload to Google Play; signed only once the secrets below exist
+- `parity-<version>.apk` — installs straight onto a phone (allow "install unknown apps"), no Play needed
+- `parity-<version>.aab` — the bundle to upload to Google Play
+
+A `v*` tag also publishes both as a GitHub release. Without the secrets only an `app-debug.apk` artifact is built.
 
 Locally, with the Android SDK and Gradle 8.13+: `gradle -p android assembleDebug`.
 
@@ -24,7 +26,7 @@ Locally, with the Android SDK and Gradle 8.13+: `gradle -p android assembleDebug
    ```
 
 2. In the repository's Settings → Secrets and variables → Actions, add `KEYSTORE_BASE64` (the base64 output), `KEYSTORE_PASSWORD`, `KEY_ALIAS` (`upload`) and `KEY_PASSWORD`.
-3. Run the Android workflow and download `app-release.aab`.
+3. Push a tag such as `v1.0` and download `parity-1.0.aab` from the release.
 4. In Play Console: create the app (App, Free), accept Play App Signing, and upload the bundle to **Internal testing**. Add your own Google account as a tester and install from the opt-in link — this needs no review of a production release.
 5. Before any wider release, fill in the store listing from [`../store`](../store), the content rating, target audience (not aimed at children), ads (none), and data safety (no data collected or shared). Privacy policy URL: <https://jerrychen97.github.io/parity/privacy.html>.
 
