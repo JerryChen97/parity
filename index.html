@@ -143,7 +143,10 @@
   .seg button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
   @media (max-width: 400px) { .controls .btn { min-width: 0; padding: 10px 14px; } .seg button { padding: 0 10px; } }
   .levels { margin-top: 12px; max-width: 36em; }
-  .levels .seg button { position: relative; flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 0 4px; font-family: var(--serif); font-weight: 700; font-size: 16px; }
+  .levels .seg { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 1.5px; background: var(--ink); }
+  .levels .seg::after { content: ""; background: var(--page); }   /* the 16th place, after 15 levels */
+  .levels .seg button { position: relative; border: 0; min-width: 0; min-height: 44px; padding: 0 0 4px; background: var(--page); font-family: var(--serif); font-weight: 700; font-size: 16px; }
+  .levels .seg button[aria-pressed="true"] { background: var(--ink); }
   .levels .seg button::after { content: ""; position: absolute; left: 50%; bottom: 6px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; }
   .levels .seg button[data-done="1"]::after { background: currentColor; }
   .levels .seg button[data-done="2"]::after { background: var(--accent); }
@@ -232,7 +235,7 @@
     <div class="board" id="board" role="group" aria-label="Board">
       <div class="cells" id="cells"></div>
       <svg class="frame" viewBox="0 0 7 7" preserveAspectRatio="none" aria-hidden="true">
-        <polygon points="2,0 5,0 5,2 7,2 7,5 5,5 5,7 2,7 2,5 0,5 0,2 2,2" fill="none" stroke="#161616" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+        <path id="outline" fill="none" stroke="#161616" stroke-width="1.5" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
       </svg>
       <div class="stones" id="stones" aria-hidden="true"></div>
       <div class="hud-layer">
@@ -291,28 +294,49 @@
   const NAME = CELLS.map(({ r, c }) => 'abcdefg'[c] + (r + 1));
   const PARITY = CELLS.map(({ r, c }) => ((r + c) % 2 === 0 ? 'b' : 'w'));   // a stone keeps its hole's parity forever
   // three colours along each diagonal direction: a jump always touches one hole of each
-  // Each level starts with a different hole empty; every other start is a rotation or mirror image of one of these.
-  // best: fewest moves to leave one stone; home: fewest moves to leave it on the hole that started empty.
-  // A bonus level counts only when the last stone is on that hole.
-  const LEVELS = [
-    { id: 'c3', label: '1', best: 15, home: 15 },
-    { id: 'c2', label: '2', best: 15, home: 16 },
-    { id: 'c1', label: '3', best: 16, home: 16 },
-    { id: 'd3', label: '4', best: 16, home: 16 },
-    { id: 'd4', label: '5', best: 17, home: 18 },
-    { id: 'd2', label: 'A', best: 19, home: 19, bonus: true },
-    { id: 'd1', label: 'B', best: 18, home: 18, bonus: true },
-  ];
-  for (const L of LEVELS) {
-    L.hole = NAME.indexOf(L.id);
-    L.stones = { b: 0, w: 0 };
-    PARITY.forEach((p, i) => { if (i !== L.hole) L.stones[p]++; });
-  }
   const mod3 = k => ((k % 3) + 3) % 3;
   const FAM = {
     u: CELLS.map(({ r, c }) => mod3(c + r)),   // ／ stripes: x + y, rows counted downward
     v: CELLS.map(({ r, c }) => mod3(c - r)),   // ＼ stripes: x − y
   };
+  // start: the hole that begins empty. rows: the open holes, when a level closes some of the board (x open, . closed).
+  // best: fewest moves to leave one stone; home: fewest moves to leave it on the starting hole.
+  // A bonus level counts only when the last stone is on that hole.
+  // Saved games are filed under the id, so an id must not change; labels and order can.
+  const LEVELS = [
+    { id: 'zigzag', label: '1', name: 'Zigzag', start: 'd4', best: 6, home: 6,
+      rows: '....... ..x.... ..x.... .xxxxx. ....x.. ....x.. .......' },
+    { id: 'arrow', label: '2', name: 'Arrow', start: 'd4', best: 8, home: 8,
+      rows: '....... ..xxx.. ..xxx.. .xxxxx. ...x... ...x... .......' },
+    { id: 'star', label: '3', name: 'Star', start: 'd4', best: 9, home: 9,
+      rows: '....... ..x.x.. ..xxx.. .xxxxx. ..xxx.. ..x.x.. .......' },
+    { id: 'ladder', label: '4', name: 'Ladder', start: 'c4', best: 12, home: 12,
+      rows: '....... ..xxx.. xxx.xxx ..xxx.. xxx.xxx ..xxx.. .......' },
+    { id: 'barrel', label: '5', name: 'Barrel', start: 'c4', best: 12, home: 12,
+      rows: '....... ..xxx.. xxxxxxx .xxxxx. xxxxxxx ..xxx.. .......' },
+    { id: 'grid', label: '6', name: 'Grid', start: 'c3', best: 16, home: 16,
+      rows: '..x.x.. ..x.x.. xxxxxxx ..xxx.. xxxxxxx ..x.x.. ..x.x..' },
+    { id: 'notched', label: '7', name: 'Notched', start: 'c3', best: 14, home: 14,
+      rows: '..x.x.. ..xxx.. xxxxxxx .xxxxx. xxxxxxx ..xxx.. ..x.x..' },
+    { id: 'c3', label: '8', start: 'c3', best: 15, home: 15 },
+    { id: 'c2', label: '9', start: 'c2', best: 15, home: 16 },
+    { id: 'c1', label: '10', start: 'c1', best: 16, home: 16 },
+    { id: 'notched-center', label: '11', name: 'Notched', start: 'd4', best: 18, home: 18,
+      rows: '..x.x.. ..xxx.. xxxxxxx .xxxxx. xxxxxxx ..xxx.. ..x.x..' },
+    { id: 'd3', label: '12', start: 'd3', best: 16, home: 16 },
+    { id: 'd4', label: '13', start: 'd4', best: 17, home: 18 },
+    { id: 'd2', label: 'A', start: 'd2', best: 19, home: 19, bonus: true },
+    { id: 'd1', label: 'B', start: 'd1', best: 18, home: 18, bonus: true },
+  ];
+  for (const L of LEVELS) {
+    const rows = L.rows ? L.rows.split(' ') : null;
+    L.open = CELLS.map(({ r, c }) => !rows || rows[r][c] === 'x');
+    L.hole = NAME.indexOf(L.start);
+    L.stones = { b: 0, w: 0 };
+    PARITY.forEach((p, i) => { if (L.open[i] && i !== L.hole) L.stones[p]++; });
+    // the last stone can only end on a hole that has the starting hole's color in both directions
+    L.only = CELLS.filter((_, i) => L.open[i] && FAM.u[i] === FAM.u[L.hole] && FAM.v[i] === FAM.v[L.hole]).length === 1;
+  }
   const JUMPS = [];                                                           // {a: from, m: jumped over, b: to}
   const FROM = CELLS.map(() => []);
   CELLS.forEach(({ r, c }, a) => {
@@ -327,6 +351,7 @@
   /* ---------- text ---------- */
   const EN_C = { b: 'black', w: 'white' };
   const ZH_C = { b: '黑', w: '白' };
+  const ZH_NAME = { Zigzag: '折线', Arrow: '箭头', Star: '星', Ladder: '梯子', Barrel: '木桶', Grid: '格栅', Notched: '缺口' };
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   const STRINGS = {
     en: {
@@ -340,10 +365,12 @@
       undo: 'Undo', restart: 'Restart', confirmRestart: 'Tap again to restart',
       source: 'Source on GitHub',
       level: 'Level',
-      levelLabel: (L, done) => `${L.bonus ? 'Bonus' : 'Level'} ${L.label}, ${L.id} starts empty` + ['', ', solved', `, solved on ${L.id}`][done],
+      levelLabel: (L, done) => `${L.bonus ? 'Bonus' : 'Level'} ${L.label}, ${L.name ? L.name + ', ' : ''}${L.start} starts empty` + ['', ', solved', `, solved on ${L.start}`][done],
       levelNote: L => (L.bonus
-        ? `Bonus ${L.label}: ${L.id} starts empty, and only a finish on ${L.id} counts. Fewest moves: ${L.home}.`
-        : `Level ${L.label}: ${L.id} starts empty. Leave one stone; ending back on ${L.id} is the extra goal. Fewest moves: ${L.best}` + (L.best === L.home ? ' either way.' : `, or ${L.home} to end on ${L.id}.`)),
+        ? `Bonus ${L.label}: ${L.start} starts empty, and only a finish on ${L.start} counts. Fewest moves: ${L.home}.`
+        : `Level ${L.label}${L.name ? ', ' + L.name : ''}: ${L.start} starts empty. Leave one stone; ` + (L.only
+          ? `it can only end back on ${L.start}. Fewest moves: ${L.home}.`
+          : `ending back on ${L.start} is the extra goal. Fewest moves: ${L.best}` + (L.best === L.home ? ' either way.' : `, or ${L.home} to end on ${L.start}.`))),
       view: 'View', views: { plain: 'B/W', stripes: 'Stripes', jump: 'Jumps' },
       colour: k => `color ${k}`,
       fam: { u: '／', v: '＼' },
@@ -369,7 +396,7 @@
       },
       notes: [
         ['How to play', 'Jump a stone over a neighboring stone, across or down but never diagonally, into the empty hole just beyond it. The stone you jump over is removed. Finish with one stone left. The hole that started empty keeps a thin red circle: ending there is the extra goal, and the only finish that counts on bonus levels. A dot marks a solved level, red once you have ended back on the starting hole.'],
-        ['Black and white', L => 'Every jump moves a stone two holes, so a black stone can only take white stones and a white stone can only take black ones. The lower corners count what is left of each color; ' + `this level starts with ${L.stones.b} black and ${L.stones.w} white. To end back on ${L.id}, the last stone has to be ${EN_C[PARITY[L.hole]]}, so every ${EN_C[PARITY[L.hole] === 'b' ? 'w' : 'b']} stone must go.`],
+        ['Black and white', L => 'Every jump moves a stone two holes, so a black stone can only take white stones and a white stone can only take black ones. The lower corners count what is left of each color; ' + `this level starts with ${L.stones.b} black and ${L.stones.w} white. To end back on ${L.start}, the last stone has to be ${EN_C[PARITY[L.hole]]}, so every ${EN_C[PARITY[L.hole] === 'b' ? 'w' : 'b']} stone must go.`],
         ['Three colors', 'Paint the diagonals in three repeating colors. Any jump, across or down, covers three holes in a row, one of each color, so the stone counts on the three colors all change by one together. Stripes keeps the colors on the board; Jumps shows them only on the holes a jump would touch.'],
       ],
     },
@@ -384,10 +411,12 @@
       undo: '撤销', restart: '重来', confirmRestart: '再点一次重来',
       source: '源码在 GitHub',
       level: '关卡',
-      levelLabel: (L, done) => `${L.bonus ? '附加关' : '第'} ${L.label}${L.bonus ? '' : ' 关'}，${L.id} 开局空着` + ['', '，已过关', `，已停在 ${L.id} 过关`][done],
+      levelLabel: (L, done) => `${L.bonus ? '附加关' : '第'} ${L.label}${L.bonus ? '' : ' 关'}，${L.name ? ZH_NAME[L.name] + '，' : ''}${L.start} 开局空着` + ['', '，已过关', `，已停在 ${L.start} 过关`][done],
       levelNote: L => (L.bonus
-        ? `附加关 ${L.label}：${L.id} 开局空着，最后一颗必须停在 ${L.id} 才算过关。最少 ${L.home} 步。`
-        : `第 ${L.label} 关：${L.id} 开局空着。只剩 1 颗就过关，最后停回 ${L.id} 是额外目标。最少 ${L.best} 步` + (L.best === L.home ? `，停在 ${L.id} 也一样。` : `，停在 ${L.id} 最少 ${L.home} 步。`)),
+        ? `附加关 ${L.label}：${L.start} 开局空着，最后一颗必须停在 ${L.start} 才算过关。最少 ${L.home} 步。`
+        : `第 ${L.label} 关${L.name ? '「' + ZH_NAME[L.name] + '」' : ''}：${L.start} 开局空着。只剩 1 颗就过关，` + (L.only
+          ? `而且只可能停回 ${L.start}。最少 ${L.home} 步。`
+          : `最后停回 ${L.start} 是额外目标。最少 ${L.best} 步` + (L.best === L.home ? `，停在 ${L.start} 也一样。` : `，停在 ${L.start} 最少 ${L.home} 步。`))),
       view: '视图', views: { plain: '黑白', stripes: '斜纹', jump: '跳时' },
       colour: k => `${k} 号色`,
       fam: { u: '／', v: '＼' },
@@ -413,7 +442,7 @@
       },
       notes: [
         ['玩法', '一颗子横着或竖着跳过紧挨着的一颗子，落进它后面的空位，被跳过的那颗拿走，不能斜着跳。最后只剩 1 颗就算赢。开局空着的那格画着细红圈，停回那里是额外目标；附加关只有停回那里才算过关。过关的关卡下面有个点，停回起始空格过关后变红。'],
-        ['黑与白', L => '每一跳都走两格，所以黑子只能吃白子，白子只能吃黑子。棋盘下方两个角分别记着黑子、白子还剩几颗，' + `这一关开局黑子 ${L.stones.b} 颗、白子 ${L.stones.w} 颗。想停回 ${L.id}，最后那颗一定是${ZH_C[PARITY[L.hole]]}子，所以${ZH_C[PARITY[L.hole] === 'b' ? 'w' : 'b']}子必须全部吃光。`],
+        ['黑与白', L => '每一跳都走两格，所以黑子只能吃白子，白子只能吃黑子。棋盘下方两个角分别记着黑子、白子还剩几颗，' + `这一关开局黑子 ${L.stones.b} 颗、白子 ${L.stones.w} 颗。想停回 ${L.start}，最后那颗一定是${ZH_C[PARITY[L.hole]]}子，所以${ZH_C[PARITY[L.hole] === 'b' ? 'w' : 'b']}子必须全部吃光。`],
         ['三色', '把斜线按三种颜色循环涂。无论横跳竖跳，一跳都盖住连成一线的三格，正好三色各一，所以三种颜色上的子数总是一起变一。「斜纹」让颜色一直铺在棋盘上，「跳时」只在一跳会碰到的格子上显示颜色。'],
       ],
     },
@@ -502,7 +531,7 @@
   }
 
   /* ---------- rules ---------- */
-  const isLegal = j => { const { a, m, b } = JUMPS[j]; return board[a] >= 0 && board[m] >= 0 && board[b] < 0; };
+  const isLegal = j => { const { a, m, b } = JUMPS[j]; return board[a] >= 0 && board[m] >= 0 && board[b] < 0 && level.open[b]; };
   const legalFrom = i => (board[i] >= 0 ? FROM[i].filter(isLegal) : []);
   const jumpBetween = (a, b) => { for (const j of legalFrom(a)) if (JUMPS[j].b === b) return j; return -1; };
   const anyLegal = () => JUMPS.some((_, j) => isLegal(j));
@@ -576,12 +605,12 @@
       const i = board.findIndex(s => s >= 0);
       if (i === level.hole) {
         done[level.id] = 2;
-        setStatus('winHome', level.id, moveCount(), level.home);
+        setStatus('winHome', level.start, moveCount(), level.home);
       } else if (level.bonus) {
-        setStatus('missed', NAME[i], level.id);
+        setStatus('missed', NAME[i], level.start);
       } else {
         done[level.id] = Math.max(done[level.id] || 0, 1);
-        setStatus('winOther', NAME[i], level.id);
+        setStatus('winOther', NAME[i], level.start);
       }
     } else {
       setStatus('stuck', n);
@@ -597,7 +626,7 @@
     selected = -1;
     let id = 0;
     CELLS.forEach((_, i) => {
-      if (i === level.hole) return;
+      if (i === level.hole || !level.open[i]) return;
       const el = stoneEls[id];
       stopAnims(el);
       el.hidden = false;
@@ -606,6 +635,17 @@
       place(el, i);
       board[i] = id++;
     });
+    for (; id < stoneEls.length; id++) { stopAnims(stoneEls[id]); stoneEls[id].hidden = true; }
+    cellEls.forEach((el, i) => { el.hidden = !level.open[i]; });
+    $('outline').setAttribute('d', outline());
+  }
+  // a line along every side where an open hole meets a closed one or the edge
+  function outline() {
+    const closed = (r, c) => !inBoard(r, c) || !level.open[AT.get(r * N + c)];
+    return CELLS.map(({ r, c }, i) => (level.open[i]
+      ? (closed(r - 1, c) ? `M${c} ${r}h1` : '') + (closed(r + 1, c) ? `M${c} ${r + 1}h1` : '')
+        + (closed(r, c - 1) ? `M${c} ${r}v1` : '') + (closed(r, c + 1) ? `M${c + 1} ${r}v1` : '')
+      : '')).join('');
   }
 
   function doJump(j, opt = {}) {
@@ -843,8 +883,9 @@
     if (d) {
       e.preventDefault();
       let { r, c } = CELLS[i];
-      do { r += d[0]; c += d[1]; } while (r >= 0 && r < N && c >= 0 && c < N && !inBoard(r, c));
-      if (inBoard(r, c)) {
+      const isOpen = () => inBoard(r, c) && level.open[AT.get(r * N + c)];
+      do { r += d[0]; c += d[1]; } while (r >= 0 && r < N && c >= 0 && c < N && !isOpen());
+      if (isOpen()) {
         const k = AT.get(r * N + c);
         cellEls[focusIdx].tabIndex = -1;
         focusIdx = k;
