@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const start = html.indexOf('const N = 7;');
 const end = html.indexOf('/* ---------- text ---------- */');
-const { CELLS, NAME, PARITY, FAM, JUMPS, LEVELS } =
-  new Function(`${html.slice(start, end)}; return { CELLS, NAME, PARITY, FAM, JUMPS, LEVELS };`)();
+const { CELLS, NAME, PARITY, FAM, JUMPS, LEVELS, anyTouch } =
+  new Function(`${html.slice(start, end)}; return { CELLS, NAME, PARITY, FAM, JUMPS, LEVELS, anyTouch };`)();
 
 /* A board is a BigInt with one bit per hole. */
 const bit = i => 1n << BigInt(i);
@@ -71,6 +71,15 @@ test('each level counts its own black and white stones', () => {
     const own = PARITY.filter((p, i) => L.open[i] && p === PARITY[L.hole]).length;
     assert.equal(L.stones[PARITY[L.hole]], own - 1);
   }
+});
+
+test('a dead end knows whether any two stones sit side by side', () => {
+  const touch = (...holes) => anyTouch(i => holes.includes(NAME[i]));
+  assert.equal(touch('d2', 'c4', 'e4', 'd5'), false);
+  assert.equal(touch('c3', 'd3'), true);
+  assert.equal(touch('d6', 'd7'), true);
+  assert.equal(touch('c3', 'd4'), false);   // diagonal neighbors do not count
+  assert.equal(touch('d4'), false);
 });
 
 test('the starting hole is a finish the three colors allow', () => {

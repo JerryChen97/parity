@@ -6,6 +6,7 @@ A small puzzle in black and white. Jump a stone over its neighbor to take it, an
 
 - Thirteen levels, from a 9-hole board up to the full 33 holes, and two bonus levels where the last stone must end on the hole that started empty
 - Tap or drag to move; a chain of jumps by one stone counts as one move
+- When no jump is left, a card on the board says it is a dead end, why, and what remains
 - Undo and restart; your game is kept in the browser
 - Keyboard: arrow keys and Enter, Ctrl/⌘+Z to undo
 - English / 中文
