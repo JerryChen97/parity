@@ -123,9 +123,36 @@
   .tally b { font-family: var(--serif); font-weight: 700; font-size: 1.35em; font-variant-numeric: tabular-nums; transition: color .2s ease; }
   .hud.hit .tally b { color: var(--accent); }
 
+  /* dead end: a card over the board, and a board that keeps looking finished after the card is closed */
+  .board.dead .frame path { stroke: var(--accent); stroke-width: 4; }
+  .end { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; background: rgba(236, 236, 234, .55); cursor: pointer; animation: end-in .2s ease-out; }
+  .end[hidden] { display: none; }
+  @keyframes end-in { from { opacity: 0; } }
+  .end-card { flex: none; width: min(94%, 340px); padding: 14px 16px 6px; background: var(--page); border: 2px solid var(--accent); border-radius: 6px; box-shadow: 0 10px 28px rgba(0, 0, 0, .35); text-align: center; line-height: 1.4; cursor: default; }
+  .end-card:focus { outline: none; }
+  .end-card h2 { margin: 0; font-family: var(--serif); font-weight: 900; font-size: 30px; line-height: 1.15; color: var(--accent); }
+  .end-card p { margin: 6px 0 0; font-size: 15px; }
+  .end-card .end-left { font-size: 17px; font-weight: 700; }
+  .end-card .end-count { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 12px; color: var(--muted); font-size: 14px; }
+  .end-count span { display: inline-flex; align-items: center; gap: .4em; }
+  .end-btns { display: flex; gap: 10px; margin-top: 12px; }
+  .end-btns .btn { flex: 1; min-width: 0; padding: 10px 8px; }
+  .end-btns .btn:first-child { background: var(--ink); color: var(--page); }
+  .end-close { min-height: 44px; padding: 0 14px; background: none; border: 0; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .end-close:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+  @container (max-width: 300px) {
+    .end-card { width: 100%; padding: 8px 10px 0; }
+    .end-card h2 { font-size: 24px; }
+    .end-card p { margin-top: 3px; font-size: 14px; }
+    .end-card .end-left { font-size: 15px; }
+    .end-card .end-count { font-size: 13px; column-gap: 9px; }
+    .end-btns { margin-top: 8px; }
+  }
+
   /* status, controls, notes */
   .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
   .status { margin: 10px 0 0; min-height: 3em; font-size: 16px; line-height: 1.5; }
+  .status.dead { color: var(--accent); font-weight: 700; }
   .btn { min-width: 96px; min-height: 44px; padding: 10px 18px; background: transparent; border: 1.5px solid var(--ink); border-radius: 4px; font-size: 15px; font-weight: 600; cursor: pointer; }
   .btn, .lang { touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   .btn:disabled { opacity: .35; cursor: default; }
@@ -217,7 +244,7 @@
     .sub { font-size: 14px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { transition-duration: 0s !important; }
+    *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
   }
 </style>
 </head>
@@ -243,6 +270,16 @@
         <div class="hud tr"><span class="k" id="lblMoves">Moves</span><span class="num" id="numMoves">0</span><span class="k" id="numJumps">0 jumps</span></div>
         <div class="hud bl" id="hudB"><div class="ledger b" id="ledB" aria-hidden="true"></div><div class="tally"><span class="dot b"></span><span id="lblB">Black</span><b id="numB">16</b></div></div>
         <div class="hud br" id="hudW"><div class="ledger w" id="ledW" aria-hidden="true"></div><div class="tally"><span class="dot w"></span><span id="lblW">White</span><b id="numW">16</b></div></div>
+      </div>
+      <div class="end" id="end" hidden>
+        <div class="end-card" id="endCard" role="dialog" aria-labelledby="endTitle" aria-describedby="endLeft endWhy" tabindex="-1">
+          <h2 id="endTitle"></h2>
+          <p class="end-left" id="endLeft"></p>
+          <p class="end-why" id="endWhy"></p>
+          <p class="end-count"><span><i class="dot b"></i><span id="endB"></span></span><span><i class="dot w"></i><span id="endW"></span></span><span id="endPlayed"></span></p>
+          <div class="end-btns"><button class="btn" id="endUndo" type="button"></button><button class="btn" id="endRestart" type="button"></button></div>
+          <button class="end-close" id="endClose" type="button"></button>
+        </div>
       </div>
     </div>
   </section>
@@ -348,6 +385,10 @@
     }
   });
 
+  // do any two stones sit side by side? has(i) says whether hole i holds a stone
+  const anyTouch = has => CELLS.some(({ r, c }, i) => has(i)
+    && [[0, 1], [1, 0]].some(([dr, dc]) => inBoard(r + dr, c + dc) && has(AT.get((r + dr) * N + c + dc))));
+
   /* ---------- text ---------- */
   const EN_C = { b: 'black', w: 'white' };
   const ZH_C = { b: '黑', w: '白' };
@@ -377,7 +418,7 @@
       famLabel: f => `${f === 'u' ? 'Rising' : 'Falling'} diagonals`,
       famItem: (k, n, odd) => `color ${k}: ${n} ${n === 1 ? 'stone' : 'stones'}, ${odd ? 'odd' : 'even'}`,
       rel: same => (same ? 'same parity' : 'different parity'),
-      sep: ', ', end: '. ',
+      sep: ', ', stop: '. ',
       triNote: { stripes: 'Each box counts the stones on that color (● odd, ○ even). Every jump touches one hole of each color, so all three flip together and the ≠ and = never change. Tap a row to switch direction.',
                  jump: 'Select a stone to light up the holes its jumps would touch: always one of each color. Each box counts the stones on that color (● odd, ○ even); the ≠ and = never change. Tap a row to switch direction.' },
       touched: ' That jump: one hole of each color.',
@@ -391,8 +432,19 @@
         restarted: 'New game.',
         winHome: (h, m, fewest) => `Perfect: one stone left, right on ${h}, the hole that started empty, in ${m} moves. ` + (m <= fewest ? 'That is the fewest possible.' : 'Can you do it in fewer?'),
         winOther: (c, h) => `One stone left, on ${c}. Extra goal: end back on ${h}.`,
-        missed: (c, h) => `One stone left, but on ${c}. This level only counts on ${h}. Undo a few moves and try again.`,
-        stuck: n => `No jumps left, ${n} stones remain. Undo a few moves and try again.`,
+        missed: (c, h) => `Dead end: one stone left, but on ${c}. This level only counts on ${h}. Undo a few moves and try again.`,
+        stuck: n => `Dead end: no jumps left, ${n} stones remain. Undo a few moves and try again.`,
+      },
+      end: {
+        title: 'Dead end',
+        left: n => `No jumps left, ${n} stones remain`,
+        apart: 'No two stones are side by side, so there is nothing to jump over.',
+        walled: 'Some stones are side by side, but none of them has an empty hole to jump into.',
+        missed: c => `One stone left, but on ${c}`,
+        only: h => `This level only counts when the last stone ends on ${h}.`,
+        b: n => `${n} black`, w: n => `${n} white`,
+        played: (m, j) => `${m} ${m === 1 ? 'move' : 'moves'}, ${j}`,
+        close: 'See the board',
       },
       notes: [
         ['How to play', 'Jump a stone over a neighboring stone, across or down but never diagonally, into the empty hole just beyond it. The stone you jump over is removed. Finish with one stone left. The hole that started empty keeps a thin red circle: ending there is the extra goal, and the only finish that counts on bonus levels. A dot marks a solved level, red once you have ended back on the starting hole.'],
@@ -423,7 +475,7 @@
       famLabel: f => (f === 'u' ? '／ 方向斜纹' : '＼ 方向斜纹'),
       famItem: (k, n, odd) => `${k} 号色 ${n} 颗，${odd ? '奇数' : '偶数'}`,
       rel: same => (same ? '奇偶相同' : '奇偶不同'),
-      sep: '，', end: '：',
+      sep: '，', stop: '：',
       triNote: { stripes: '色块里是该色格子上剩几颗（●奇 ○偶）。每一跳都恰好碰到三色各一格，三个奇偶一起翻转，≠ 和 = 永远不变。点一行换斜纹方向。',
                  jump: '选中一颗子时，棋盘只给这一跳会碰到的格子上色：永远是三色各一格。色块里是该色格子上剩几颗（●奇 ○偶），≠ 和 = 永远不变。点一行换斜纹方向。' },
       touched: '这一跳：三色各一格。',
@@ -437,8 +489,19 @@
         restarted: '重新开始。',
         winHome: (h, m, fewest) => `完美：只剩 1 颗，而且正好停在开局空着的 ${h}，共 ${m} 步。` + (m <= fewest ? '这已经是最少步数。' : '还能更少吗？'),
         winOther: (c, h) => `只剩 1 颗，在 ${c}。额外目标：让最后一颗停回 ${h}。`,
-        missed: (c, h) => `只剩 1 颗，但在 ${c}。这一关要停在 ${h} 才算过关。撤销几步再试试。`,
-        stuck: n => `没有能跳的了，还剩 ${n} 颗。撤销几步再试试。`,
+        missed: (c, h) => `死局：只剩 1 颗，但在 ${c}。这一关要停在 ${h} 才算过关。撤销几步再试试。`,
+        stuck: n => `死局：没有能跳的了，还剩 ${n} 颗。撤销几步再试试。`,
+      },
+      end: {
+        title: '死局',
+        left: n => `没有能跳的了，还剩 ${n} 颗`,
+        apart: '没有两颗子紧挨着，所以没有子可以跳过。',
+        walled: '还有子紧挨着，但都没有能落脚的空位。',
+        missed: c => `只剩 1 颗，但停在 ${c}`,
+        only: h => `这一关要让最后一颗停在 ${h} 才算过关。`,
+        b: n => `黑子 ${n} 颗`, w: n => `白子 ${n} 颗`,
+        played: (m, j) => `${m} 步，${j}`,
+        close: '看看棋盘',
       },
       notes: [
         ['玩法', '一颗子横着或竖着跳过紧挨着的一颗子，落进它后面的空位，被跳过的那颗拿走，不能斜着跳。最后只剩 1 颗就算赢。开局空着的那格画着细红圈，停回那里是额外目标；附加关只有停回那里才算过关。过关的关卡下面有个点，停回起始空格过关后变红。'],
@@ -619,7 +682,48 @@
   const idleStatus = () => (history.length && !anyLegal() ? setEndStatus() : setStatus('start'));
 
   /* ---------- actions ---------- */
+  /* ---------- dead end ---------- */
+  const endEl = $('end');
+  const endCard = $('endCard');
+  let endTimer = 0;
+  let endShownAt = 0;
+  // no jump left and the level not solved: more than one stone, or a bonus level's last stone on the wrong hole
+  const isDead = () => history.length > 0 && !anyLegal() && (stoneCount() > 1 || (!!level.bonus && board[level.hole] < 0));
+
+  function paintEnd() {
+    const t = S();
+    const n = stoneCount();
+    const count = p => board.filter((s, i) => s >= 0 && PARITY[i] === p).length;
+    $('endTitle').textContent = t.end.title;
+    $('endLeft').textContent = n === 1 ? t.end.missed(NAME[board.findIndex(s => s >= 0)]) : t.end.left(n);
+    $('endWhy').textContent = n === 1 ? t.end.only(level.start) : anyTouch(i => board[i] >= 0) ? t.end.walled : t.end.apart;
+    $('endB').textContent = t.end.b(count('b'));
+    $('endW').textContent = t.end.w(count('w'));
+    $('endPlayed').textContent = t.end.played(moveCount(), t.jumps(history.length));
+    $('endUndo').textContent = t.undo;
+    $('endRestart').textContent = t.restart;
+    $('endClose').textContent = t.end.close;
+  }
+  function openEnd(focus) {
+    clearTimeout(endTimer);
+    if (!isDead()) return;
+    paintEnd();
+    endEl.hidden = false;
+    endShownAt = Date.now();
+    cellsEl.inert = true;
+    if (focus) endCard.focus({ preventScroll: true });
+  }
+  function closeEnd() {
+    clearTimeout(endTimer);
+    if (endEl.hidden) return;
+    const back = endEl.contains(document.activeElement);
+    endEl.hidden = true;
+    cellsEl.inert = false;
+    if (back) cellEls[focusIdx].focus({ preventScroll: true });
+  }
+
   function reset() {
+    closeEnd();
     board.fill(-1);
     history = [];
     lastJump = -1;
@@ -665,11 +769,13 @@
     else setStatus('jumped', NAME[a], NAME[b], NAME[m], PARITY[a], PARITY[m], selected === b);
     save();
     render();
+    if (over) endTimer = setTimeout(openEnd, reduced ? 0 : 500, true);   // let the last jump land first
   }
 
   function undo() {
     if (!history.length) return;
     disarm();
+    closeEnd();
     const { j, stone, victim } = history.pop();
     const { a, m, b } = JUMPS[j];
     board[b] = -1; board[a] = stone; board[m] = victim;
@@ -691,7 +797,7 @@
 
   function tap(i) {
     disarm();
-    if (!anyLegal()) { selected = -1; setEndStatus(); render(); return; }   // game over: just repeat the result
+    if (!anyLegal()) { selected = -1; setEndStatus(); render(); openEnd(true); return; }   // game over: just repeat the result
     if (selected >= 0 && i !== selected) {
       const j = jumpBetween(selected, i);
       if (j >= 0) { doJump(j); return; }
@@ -748,6 +854,7 @@
     cellEls[focusIdx].tabIndex = 0;
     idleStatus();
     save();
+    openEnd(false);
   }
   function load() {
     const saved = parse(store.get(SAVE_KEY));
@@ -807,6 +914,10 @@
       b.dataset.done = String(done[L.id] || 0);
     });
     undoBtn.disabled = history.length === 0;
+    const dead = isDead();
+    boardEl.classList.toggle('dead', dead);
+    statusEl.classList.toggle('dead', dead);
+    if (!endEl.hidden) paintEnd();
   }
 
   const viewBtns = Array.from($('views').querySelectorAll('button'));
@@ -825,7 +936,7 @@
       const rel = (x, y) => `<span class="rel">${par[x] !== par[y] ? '≠' : '='}</span>`;
       btn.innerHTML = `<span class="lbl">${t.fam[f]}</span>` + chip(0) + rel(0, 1) + chip(1) + rel(1, 2) + chip(2);
       btn.setAttribute('aria-pressed', String(f === fam));
-      btn.setAttribute('aria-label', t.famLabel(f) + t.end + [t.famItem(0, cnt[0], par[0]), t.rel(par[0] === par[1]), t.famItem(1, cnt[1], par[1]), t.rel(par[1] === par[2]), t.famItem(2, cnt[2], par[2])].join(t.sep));
+      btn.setAttribute('aria-label', t.famLabel(f) + t.stop + [t.famItem(0, cnt[0], par[0]), t.rel(par[0] === par[1]), t.famItem(1, cnt[1], par[1]), t.rel(par[1] === par[2]), t.famItem(2, cnt[2], par[2])].join(t.sep));
     });
     $('triNote').textContent = t.triNote[view];
   }
@@ -903,6 +1014,8 @@
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       undo();
+    } else if (e.key === 'Escape') {
+      closeEnd();
     }
   });
 
@@ -972,6 +1085,12 @@
   /* ---------- buttons ---------- */
   undoBtn.addEventListener('click', undo);
   restartBtn.addEventListener('click', restart);
+  endEl.addEventListener('click', e => {
+    if (Date.now() - endShownAt < 300) return;   // a tap that was meant for the board, just as the card came up
+    if (e.target.id === 'endUndo') undo();
+    else if (e.target.id === 'endRestart') restart();
+    else if (e.target.id === 'endClose' || e.target === endEl) closeEnd();
+  });
   levelBtns.forEach((b, k) => b.addEventListener('click', () => {
     if (LEVELS[k] === level) return;
     disarm();
