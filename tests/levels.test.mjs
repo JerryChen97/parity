@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const start = html.indexOf('const N = 7;');
 const end = html.indexOf('/* ---------- text ---------- */');
-const { CELLS, NAME, PARITY, FAM, JUMPS, LEVELS, anyTouch } =
-  new Function(`${html.slice(start, end)}; return { CELLS, NAME, PARITY, FAM, JUMPS, LEVELS, anyTouch };`)();
+const { CELLS, NAME, PARITY, FAM, JUMPS, LEVELS, anyTouch, WEIGHT_COPIES, undosToWin } =
+  new Function(`${html.slice(start, end)}; return { CELLS, NAME, PARITY, FAM, JUMPS, LEVELS, anyTouch, WEIGHT_COPIES, undosToWin };`)();
 
 /* A board is a BigInt with one bit per hole. */
 const bit = i => 1n << BigInt(i);
@@ -80,6 +80,59 @@ test('a dead end knows whether any two stones sit side by side', () => {
   assert.equal(touch('d6', 'd7'), true);
   assert.equal(touch('c3', 'd4'), false);   // diagonal neighbors do not count
   assert.equal(touch('d4'), false);
+});
+
+test('no jump can raise the total of a weighting used to spot lost boards', () => {
+  for (const w of WEIGHT_COPIES) for (const { a, m, b } of JUMPS) assert.ok(w[a] + w[m] >= w[b]);
+});
+
+/* Play at random to a dead end, the same games on every run. */
+function deadGame(L, seed) {
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (;;) {
+    const on = L.open.map((o, i) => o && i !== L.hole);
+    const played = [];
+    for (;;) {
+      const can = JUMPS.map((_, j) => j).filter(j => on[JUMPS[j].a] && on[JUMPS[j].m] && !on[JUMPS[j].b] && L.open[JUMPS[j].b]);
+      if (!can.length) break;
+      const j = can[Math.floor(rnd() * can.length)];
+      on[JUMPS[j].a] = on[JUMPS[j].m] = false;
+      on[JUMPS[j].b] = true;
+      played.push(j);
+    }
+    if (on.filter(Boolean).length > 1) return played;
+  }
+}
+const countUndos = (L, played) => { const it = undosToWin(L, played); let r; do r = it.next(); while (!r.done); return r.value; };
+
+test('on small boards the undo count after a dead end is exactly the closest board that can be won', () => {
+  for (const L of LEVELS.filter(x => x.open.filter(Boolean).length <= 21)) {
+    const B = boardOf(L);
+    const lost = new Set();
+    const canWin = s => {   // plain search, without any of the game's shortcuts
+      if ((s & (s - 1n)) === 0n) return !L.bonus || s === bit(L.hole);
+      if (lost.has(s)) return false;
+      if (B.forward(s).some(canWin)) return true;
+      lost.add(s);
+      return false;
+    };
+    for (let seed = 1; seed <= 12; seed++) {
+      const played = deadGame(L, seed * 7919);
+      const boards = [B.full ^ bit(L.hole)];
+      for (const j of played) boards.push(boards[boards.length - 1] ^ bit(JUMPS[j].a) ^ bit(JUMPS[j].m) ^ bit(JUMPS[j].b));
+      let k = played.length;
+      while (!canWin(boards[k])) k--;
+      assert.equal(countUndos(L, played), played.length - k, `${L.id}, game ${seed}`);
+    }
+  }
+});
+
+test('on every level the undo count stays within the game', () => {
+  for (const L of LEVELS) {
+    const played = deadGame(L, 12345);
+    const n = countUndos(L, played);
+    assert.ok(n >= 1 && n <= played.length, L.id);
+  }
 });
 
 test('the starting hole is a finish the three colors allow', () => {

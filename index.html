@@ -128,14 +128,15 @@
   .end { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; background: rgba(236, 236, 234, .55); cursor: pointer; animation: end-in .2s ease-out; }
   .end[hidden] { display: none; }
   @keyframes end-in { from { opacity: 0; } }
-  .end-card { flex: none; width: min(94%, 340px); padding: 14px 16px 6px; background: var(--page); border: 2px solid var(--accent); border-radius: 6px; box-shadow: 0 10px 28px rgba(0, 0, 0, .35); text-align: center; line-height: 1.4; cursor: default; }
+  .end-card { flex: none; width: min(94%, 340px); padding: 12px 16px 2px; background: var(--page); border: 2px solid var(--accent); border-radius: 6px; box-shadow: 0 10px 28px rgba(0, 0, 0, .35); text-align: center; line-height: 1.4; cursor: default; }
   .end-card:focus { outline: none; }
   .end-card h2 { margin: 0; font-family: var(--serif); font-weight: 900; font-size: 30px; line-height: 1.15; color: var(--accent); }
   .end-card p { margin: 6px 0 0; font-size: 15px; }
   .end-card .end-left { font-size: 17px; font-weight: 700; }
+  .end-card .end-back { font-weight: 700; }
   .end-card .end-count { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 12px; color: var(--muted); font-size: 14px; }
   .end-count span { display: inline-flex; align-items: center; gap: .4em; }
-  .end-btns { display: flex; gap: 10px; margin-top: 12px; }
+  .end-btns { display: flex; gap: 10px; margin-top: 10px; }
   .end-btns .btn { flex: 1; min-width: 0; padding: 10px 8px; }
   .end-btns .btn:first-child { background: var(--ink); color: var(--page); }
   .end-close { min-height: 44px; padding: 0 14px; background: none; border: 0; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -277,6 +278,7 @@
           <p class="end-left" id="endLeft"></p>
           <p class="end-why" id="endWhy"></p>
           <p class="end-count"><span><i class="dot b"></i><span id="endB"></span></span><span><i class="dot w"></i><span id="endW"></span></span><span id="endPlayed"></span></p>
+          <p class="end-back" id="endBack" aria-live="polite"></p>
           <div class="end-btns"><button class="btn" id="endUndo" type="button"></button><button class="btn" id="endRestart" type="button"></button></div>
           <button class="end-close" id="endClose" type="button"></button>
         </div>
@@ -389,6 +391,139 @@
   const anyTouch = has => CELLS.some(({ r, c }, i) => has(i)
     && [[0, 1], [1, 0]].some(([dr, dc]) => inBoard(r + dr, c + dc) && has(AT.get((r + dr) * N + c + dc))));
 
+  /* ---------- looking back for a board that can still be won ---------- */
+  // Two weightings of the holes in which no jump can ever raise the total of the occupied holes. If the total is already
+  // below the weight of every hole the last stone may end on, the board is lost. Turned and mirrored copies work too.
+  const WEIGHTS = [
+    [-4, 0, -4, 4, 1, 4, -1, 1, 0, 1, 0, 1, -1, 2, 2, 4, 2, 4, 2, 2, -3, 3, 0, 3, 0, 3, -3, 4, 3, 4, -4, 0, -4],
+    [-1, 0, -1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, -1, 0, -1],
+  ];
+  const WEIGHT_COPIES = (() => {
+    const all = new Map();
+    for (const w of WEIGHTS) {
+      for (let f = 0; f < 8; f++) {
+        const q = CELLS.map(({ r, c }) => {
+          let y = r - 3;
+          let x = c - 3;
+          if (f & 1) x = -x;
+          if (f & 2) y = -y;
+          if (f & 4) [x, y] = [y, x];
+          return w[AT.get((y + 3) * N + x + 3)];
+        });
+        all.set(q.join(), q);
+      }
+    }
+    return [...all.values()];
+  })();
+  // A board is two numbers, holes 0-16 in lo and 17-32 in hi, one bit per stone.
+  const LO = 17;
+  const loBit = i => (i < LO ? 1 << i : 0);
+  const hiBit = i => (i < LO ? 0 : 1 << (i - LO));
+  const keyOf = (lo, hi) => hi * (1 << LO) + lo;
+  // total of a per-hole value over every possible half board
+  const halfSums = (v, Kind) => {
+    const lo = new Kind(1 << LO);
+    const hi = new Kind(1 << (CELLS.length - LO));
+    for (let m = 1; m < lo.length; m++) lo[m] = lo[m & (m - 1)] + v[31 - Math.clz32(m & -m)];
+    for (let m = 1; m < hi.length; m++) hi[m] = hi[m & (m - 1)] + v[LO + 31 - Math.clz32(m & -m)];
+    return { lo, hi };
+  };
+
+  function winFinder(L, { small = 6, tries = 60000, width = 1200 } = {}) {
+    const jumps = JUMPS.filter(({ a, m, b }) => L.open[a] && L.open[m] && L.open[b]).map(({ a, m, b }) => ({
+      fromLo: loBit(a) | loBit(m), fromHi: hiBit(a) | hiBit(m), toLo: loBit(b), toHi: hiBit(b),
+      lo: loBit(a) | loBit(m) | loBit(b), hi: hiBit(a) | hiBit(m) | hiBit(b),
+    }));
+    // where the last stone may end: a hole with the starting hole's color in both directions, or only the hole itself on a bonus level
+    const ends = CELLS.map((_, i) => i).filter(i => L.open[i]
+      && (L.bonus ? i === L.hole : FAM.u[i] === FAM.u[L.hole] && FAM.v[i] === FAM.v[L.hole]));
+    // every winnable board with up to `small` stones, by jumping backward from the ends
+    const won = [null, new Set(ends.map(i => keyOf(loBit(i), hiBit(i))))];
+    for (let n = 2; n <= small; n++) {
+      won.push(new Set());
+      for (const k of won[n - 1]) {
+        const hi = Math.floor(k / (1 << LO));
+        const lo = k % (1 << LO);
+        for (const j of jumps) if ((lo & j.lo) === j.toLo && (hi & j.hi) === j.toHi) won[n].add(keyOf(lo ^ j.lo, hi ^ j.hi));
+      }
+    }
+    const OFF = 256;
+    const weigh = WEIGHT_COPIES.map(w => {
+      const reach = new Uint8Array(2 * OFF);   // total -> which ends are still within reach, one bit each
+      for (let v = -OFF; v < OFF; v++) ends.forEach((e, k) => { if (v >= w[e]) reach[v + OFF] |= 1 << k; });
+      return { ...halfSums(w, Int8Array), reach };
+    });
+    const hopeless = (lo, hi) => {
+      let left = (1 << ends.length) - 1;
+      for (const w of weigh) {
+        left &= w.reach[w.lo[lo] + w.hi[hi] + OFF];
+        if (!left) return true;
+      }
+      return false;
+    };
+    const lost = new Set();
+    let budget = 0;
+    // true or false when settled, null when the budget ran out
+    function search(lo, hi, n) {
+      if (n <= small) return won[n].has(keyOf(lo, hi));
+      if (hopeless(lo, hi)) return false;
+      const k = keyOf(lo, hi);
+      if (lost.has(k)) return false;
+      if (--budget < 0) return null;
+      for (const j of jumps) {
+        if ((lo & j.lo) !== j.fromLo || (hi & j.hi) !== j.fromHi) continue;
+        const r = search(lo ^ j.lo, hi ^ j.hi, n - 1);
+        if (r !== false) return r;
+      }
+      lost.add(k);
+      return false;
+    }
+    // play forward keeping only the boards whose stones sit closest to the center
+    const spread = halfSums(CELLS.map(({ r, c }) => (r - 3) ** 2 + (c - 3) ** 2), Uint8Array);
+    function sweep(lo, hi, n) {
+      let layer = [[lo, hi]];
+      for (; n > small; n--) {
+        const next = new Map();
+        for (const [x, y] of layer) {
+          for (const j of jumps) {
+            if ((x & j.lo) !== j.fromLo || (y & j.hi) !== j.fromHi) continue;
+            const a = x ^ j.lo;
+            const b = y ^ j.hi;
+            const k = keyOf(a, b);
+            if (!next.has(k) && !lost.has(k) && !hopeless(a, b)) next.set(k, [a, b, spread.lo[a] + spread.hi[b]]);
+          }
+        }
+        layer = [...next.values()].sort((p, q) => p[2] - q[2]).slice(0, width);
+      }
+      return layer.some(([x, y]) => won[small].has(keyOf(x, y)));
+    }
+    // true only when a way to win was found
+    return has => {
+      let lo = 0;
+      let hi = 0;
+      let n = 0;
+      CELLS.forEach((_, i) => { if (has(i)) { lo |= loBit(i); hi |= hiBit(i); n++; } });
+      budget = tries;
+      const r = search(lo, hi, n);
+      return r === null ? sweep(lo, hi, n) : r;
+    };
+  }
+  // Steps back one jump at a time from a finished game, yielding between boards so the page stays responsive.
+  // Returns how many jumps to undo. That board is sure to be winnable; on big boards a closer one could in rare cases be missed.
+  function* undosToWin(L, played) {
+    const on = L.open.map((o, i) => o && i !== L.hole);
+    for (const j of played) { const { a, m, b } = JUMPS[j]; on[a] = on[m] = false; on[b] = true; }
+    const canWin = winFinder(L);
+    for (let k = played.length; k > 0; k--) {
+      yield;
+      if (canWin(i => on[i])) return played.length - k;
+      const { a, m, b } = JUMPS[played[k - 1]];
+      on[a] = on[m] = true;
+      on[b] = false;
+    }
+    return played.length;   // every level can be won from its start
+  }
+
   /* ---------- text ---------- */
   const EN_C = { b: 'black', w: 'white' };
   const ZH_C = { b: '黑', w: '白' };
@@ -428,7 +563,7 @@
         picked: (c, k) => `${c} selected: ${k} ${k === 1 ? 'place' : 'places'} to land.`,
         blocked: c => `${c} can't jump right now. Try another stone.`,
         jumped: (f, t, o, cf, co, more) => `${cap(EN_C[cf])} ${f}→${t} took the ${EN_C[co]} stone on ${o}.` + (more ? ' It can keep going; a chain of jumps counts as one move.' : ''),
-        undone: (f, t) => `Undid ${f}→${t}.`,
+        undone: (f, t, left) => `Undid ${f}→${t}.` + (left === null ? '' : left ? STRINGS.en.end.more(left) : STRINGS.en.end.here),
         restarted: 'New game.',
         winHome: (h, m, fewest) => `Perfect: one stone left, right on ${h}, the hole that started empty, in ${m} moves. ` + (m <= fewest ? 'That is the fewest possible.' : 'Can you do it in fewer?'),
         winOther: (c, h) => `One stone left, on ${c}. Extra goal: end back on ${h}.`,
@@ -439,12 +574,16 @@
         title: 'Dead end',
         left: n => `No jumps left, ${n} stones remain`,
         apart: 'No two stones are side by side, so there is nothing to jump over.',
-        walled: 'Some stones are side by side, but none of them has an empty hole to jump into.',
+        walled: 'Some stones touch, but none has an empty hole to jump into.',
         missed: c => `One stone left, but on ${c}`,
         only: h => `This level only counts when the last stone ends on ${h}.`,
         b: n => `${n} black`, w: n => `${n} white`,
         played: (m, j) => `${m} ${m === 1 ? 'move' : 'moves'}, ${j}`,
         close: 'See the board',
+        looking: 'Checking how far back to undo…',
+        back: n => `Undo ${n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'} and you can still win.`,
+        more: n => ` ${n} more to a board you can still win.`,
+        here: ' You can still win from here.',
       },
       notes: [
         ['How to play', 'Jump a stone over a neighboring stone, across or down but never diagonally, into the empty hole just beyond it. The stone you jump over is removed. Finish with one stone left. The hole that started empty keeps a thin red circle: ending there is the extra goal, and the only finish that counts on bonus levels. A dot marks a solved level, red once you have ended back on the starting hole.'],
@@ -485,7 +624,7 @@
         picked: (c, k) => `选中 ${c}，有 ${k} 个落点。`,
         blocked: c => `${c} 现在跳不了，换一颗试试。`,
         jumped: (f, t, o, cf, co, more) => `${ZH_C[cf]}子 ${f}→${t}，吃掉 ${o} 的${ZH_C[co]}子。` + (more ? '它还能接着跳，连跳算同一步。' : ''),
-        undone: (f, t) => `撤销了 ${f}→${t}。`,
+        undone: (f, t, left) => `撤销了 ${f}→${t}。` + (left === null ? '' : left ? STRINGS.zh.end.more(left) : STRINGS.zh.end.here),
         restarted: '重新开始。',
         winHome: (h, m, fewest) => `完美：只剩 1 颗，而且正好停在开局空着的 ${h}，共 ${m} 步。` + (m <= fewest ? '这已经是最少步数。' : '还能更少吗？'),
         winOther: (c, h) => `只剩 1 颗，在 ${c}。额外目标：让最后一颗停回 ${h}。`,
@@ -502,6 +641,10 @@
         b: n => `黑子 ${n} 颗`, w: n => `白子 ${n} 颗`,
         played: (m, j) => `${m} 步，${j}`,
         close: '看看棋盘',
+        looking: '正在找还能赢的局面…',
+        back: n => `撤销 ${n} 次，就能回到还能赢的局面。`,
+        more: n => `再撤销 ${n} 次，就回到还能赢的局面。`,
+        here: '从这里还能赢。',
       },
       notes: [
         ['玩法', '一颗子横着或竖着跳过紧挨着的一颗子，落进它后面的空位，被跳过的那颗拿走，不能斜着跳。最后只剩 1 颗就算赢。开局空着的那格画着细红圈，停回那里是额外目标；附加关只有停回那里才算过关。过关的关卡下面有个点，停回起始空格过关后变红。'],
@@ -690,6 +833,23 @@
   // no jump left and the level not solved: more than one stone, or a bonus level's last stone on the wrong hole
   const isDead = () => history.length > 0 && !anyLegal() && (stoneCount() > 1 || (!!level.bonus && board[level.hole] < 0));
 
+  let backTimer = 0;
+  let wayBack = -1;   // after a dead end: how many jumps the last board that can still be won has behind it, -1 while unknown
+  function lookBack() {
+    clearTimeout(backTimer);
+    wayBack = -1;
+    const played = history.map(h => h.j);
+    const steps = undosToWin(level, played);
+    const step = () => {
+      const { done: found, value } = steps.next();
+      if (!found) { backTimer = setTimeout(step, 0); return; }
+      wayBack = played.length - value;
+      paintEnd();
+    };
+    backTimer = setTimeout(step, 250);   // once the card has faded in
+  }
+  function forgetWayBack() { clearTimeout(backTimer); wayBack = -1; }
+
   function paintEnd() {
     const t = S();
     const n = stoneCount();
@@ -700,6 +860,7 @@
     $('endB').textContent = t.end.b(count('b'));
     $('endW').textContent = t.end.w(count('w'));
     $('endPlayed').textContent = t.end.played(moveCount(), t.jumps(history.length));
+    $('endBack').textContent = wayBack < 0 ? t.end.looking : t.end.back(history.length - wayBack);
     $('endUndo').textContent = t.undo;
     $('endRestart').textContent = t.restart;
     $('endClose').textContent = t.end.close;
@@ -707,6 +868,7 @@
   function openEnd(focus) {
     clearTimeout(endTimer);
     if (!isDead()) return;
+    if (wayBack < 0) lookBack();
     paintEnd();
     endEl.hidden = false;
     endShownAt = Date.now();
@@ -724,6 +886,7 @@
 
   function reset() {
     closeEnd();
+    forgetWayBack();
     board.fill(-1);
     history = [];
     lastJump = -1;
@@ -754,6 +917,7 @@
 
   function doJump(j, opt = {}) {
     const { a, m, b } = JUMPS[j];
+    if (!opt.silent) forgetWayBack();
     const stone = board[a];
     const victim = board[m];
     board[a] = -1; board[m] = -1; board[b] = stone;
@@ -783,7 +947,9 @@
     showStone(victim, m);
     selected = -1;
     lastJump = -1;
-    setStatus('undone', NAME[a], NAME[b]);
+    clearTimeout(backTimer);   // undone before the count was ready: leave it
+    setStatus('undone', NAME[a], NAME[b], wayBack < 0 ? null : history.length - wayBack);
+    if (history.length === wayBack) wayBack = -1;
     save();
     render();
   }
